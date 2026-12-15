@@ -1,22 +1,17 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+import { ShopView } from "@/components/ShopView";
+import { getCatalog } from "@/lib/products";
 
-export default function ShopPage() {
+export const metadata: Metadata = {
+  title: "Shop | Wag & Wander — Dog Daycare in Austin, TX",
+};
+
+export default async function ShopPage() {
+  const catalog = await getCatalog();
+
   return (
     <main id="v-shop">
-      <section className="pg">
-        <div className="wrap pg-in">
-          <span className="eyebrow">Boutique</span>
-          <h1 className="disp">Wag &amp; Wander Shop.</h1>
-          <p className="lede">
-            Placeholder route for Shop. Full content will be added in Prompt 4.
-          </p>
-          <div>
-            <Link className="btn" href="/">
-              Back to home
-            </Link>
-          </div>
-        </div>
-      </section>
+      <ShopView catalog={catalog} />
     </main>
   );
 }

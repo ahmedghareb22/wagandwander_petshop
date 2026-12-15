@@ -103,10 +103,11 @@ export function MotionShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ldr = document.getElementById("loader");
-    if (!ldr) {
+    if (!ldr || ldr.classList.contains("out")) {
       document.documentElement.classList.remove("ld");
       return;
     }
+    document.documentElement.classList.add("ld");
 
     const task = {
       fonts: 0,
