@@ -1,4 +1,15 @@
-export function Footer() {
+import { getSiteSettings } from "@/lib/content";
+import {
+  splitAddressLines,
+  splitHoursLines,
+  toTelHref,
+} from "@/lib/defaults";
+
+export async function Footer() {
+  const settings = await getSiteSettings();
+  const { contact } = settings;
+  const [addrLine1, addrLine2] = splitAddressLines(contact.address);
+  const hoursLines = splitHoursLines(contact.hours);
   const year = new Date().getFullYear();
 
   return (
@@ -18,22 +29,23 @@ export function Footer() {
           <div>
             <h3>Visit</h3>
             <address>
-              <span>1234 South Congress Ave</span>
-              <span>Austin, TX 78704</span>
+              <span>{addrLine1}</span>
+              {addrLine2 ? <span>{addrLine2}</span> : null}
             </address>
           </div>
           <div>
             <h3>Hours</h3>
             <address>
-              <span>Mon–Sat · 7 AM–7 PM</span>
-              <span>Sunday closed</span>
+              {hoursLines.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </address>
           </div>
           <div>
             <h3>Say hi</h3>
             <div className="fl2">
-              <a href="tel:+15125550147">(512) 555-0147</a>
-              <a href="mailto:hello@wagandwander.com">hello@wagandwander.com</a>
+              <a href={toTelHref(contact.phone)}>{contact.phone}</a>
+              <a href={`mailto:${contact.email}`}>{contact.email}</a>
             </div>
           </div>
         </div>

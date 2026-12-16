@@ -5,16 +5,33 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ART, type Category } from "@/lib/products";
+import {
+  detectWebGLSupport,
+  getProductImageUrls,
+  isPrototype3D,
+  type WebGLProbeResult,
+} from "@/lib/shop3d";
+import type {
+  CarouselSlotDescriptor,
+  StorySlotDescriptor,
+} from "./ShopCanvas3D";
 import { useCart } from "./CartProvider";
 import { useMotion } from "./MotionShell";
+
+const ShopCanvas3D = dynamic(
+  () => import("./ShopCanvas3D").then((m) => m.ShopCanvas3D),
+  { ssr: false }
+);
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -34,17 +51,55 @@ const bgOf = (c: string) => `color-mix(in srgb,${c} 42%,#fcf0e4)`;
 
 function ProductSvg({
   name,
-  art,
+  art = "pouch",
   color,
 }: {
   name: string;
-  art: keyof typeof ART;
+  art?: keyof typeof ART;
   color: string;
 }) {
+  const draw = ART[art] || ART.pouch;
   return (
     <svg viewBox="0 0 200 240" role="img" aria-label={name}>
-      {ART[art](color)}
+      {draw(color)}
     </svg>
+  );
+}
+
+function ProductArtwork({
+  name,
+  variantName,
+  art,
+  imageUrl,
+  color,
+  priority = false,
+}: {
+  name: string;
+  variantName: string;
+  art?: keyof typeof ART;
+  imageUrl?: string;
+  color: string;
+  priority?: boolean;
+}) {
+  const urls = getProductImageUrls(name, variantName);
+  const srcUrl = imageUrl || urls.front;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  if (failedUrl === srcUrl) {
+    return <ProductSvg name={name} art={art} color={color} />;
+  }
+
+  return (
+    <img
+      src={srcUrl}
+      alt={name}
+      width={800}
+      height={960}
+      decoding="async"
+      loading={priority ? "eager" : "lazy"}
+      draggable={false}
+      onError={() => setFailedUrl(srcUrl)}
+    />
   );
 }
 
@@ -91,10 +146,20 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
   const [storyStep, setStoryStep] = useState(0);
   const [added, setAdded] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [webgl, setWebgl] = useState<WebGLProbeResult>({
+    supported: false,
+    isSoftwareGl: false,
+  });
+  const [inViewport, setInViewport] = useState(true);
+  const [tabVisible, setTabVisible] = useState(true);
+  const [readySlots, setReadySlots] = useState<string[]>([]);
+  const [storyArtEl, setStoryArtEl] = useState<HTMLDivElement | null>(null);
 
+  const cardArtElsRef = useRef<Record<string, HTMLElement | null>>({});
   const scRef = useRef(0);
   const spRef = useRef(0);
   const animRef = useRef(false);
+  const isStory3DRef = useRef(false);
   const spendRef = useRef<string | null>(null);
   const pendingAnimRef = useRef<0 | 1 | 2>(0);
   const catChangedRef = useRef(false);
@@ -109,9 +174,39 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
   spRef.current = sp;
 
   const category = catalog[sc] || catalog[0];
-  const product = category.items[sp] || category.items[0];
-  const variant = product.variants[sv] || product.variants[0];
-  const initialColor = bgOf(variant[1]);
+  const safeSp = sp < category.items.length ? sp : 0;
+  const product = category.items[safeSp] || category.items[0];
+  const variants =
+    product.variants && product.variants.length > 0
+      ? product.variants
+      : [{ label: "Classic", hex: "#f2c14e" }];
+  const safeSv = sv < variants.length ? sv : 0;
+  const variant = variants[safeSv] || variants[0];
+  const initialColor = bgOf(variant.hex);
+
+  const canvasActive = !reducedMotion && webgl.supported;
+  const isStory3D =
+    canvasActive && isPrototype3D(product.name, product.art, product.imageUrl);
+  isStory3DRef.current = isStory3D;
+
+  const readySet = useMemo(() => new Set(readySlots), [readySlots]);
+
+  const setArtNode = useCallback((node: HTMLDivElement | null) => {
+    artRef.current = node;
+    setStoryArtEl(node);
+  }, []);
+
+  const handleReadySlotsChange = useCallback((keys: string[]) => {
+    setReadySlots((prev) => {
+      if (
+        prev.length === keys.length &&
+        prev.every((k, i) => k === keys[i])
+      ) {
+        return prev;
+      }
+      return keys;
+    });
+  }, []);
 
   const setBgInstant = useCallback((color: string) => {
     const sh = shRef.current;
@@ -165,6 +260,46 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
     }
   }, []);
 
+  // Probe WebGL support once + pause 3D canvas when off-screen or tab is hidden
+  useEffect(() => {
+    setWebgl(detectWebGLSupport());
+
+    const onVis = () => setTabVisible(!document.hidden);
+    onVis();
+    document.addEventListener("visibilitychange", onVis);
+
+    const sh = shRef.current;
+    let io: IntersectionObserver | null = null;
+    if (sh && typeof IntersectionObserver !== "undefined") {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]) setInViewport(entries[0].isIntersecting);
+        },
+        { rootMargin: "150px 0px" }
+      );
+      io.observe(sh);
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      io?.disconnect();
+    };
+  }, []);
+
+  // Keep DOM rotationY clear while 3D story renders, restore on 2D fallback products
+  useEffect(() => {
+    if (!artRef.current) return;
+    if (isStory3D) {
+      gsap.killTweensOf(artRef.current, "rotationY");
+      gsap.set(artRef.current, { rotationY: 0 });
+    } else if (!reducedMotion && stepRef.current >= 0) {
+      gsap.set(artRef.current, {
+        rotationY: stepRef.current * 180,
+        transformPerspective: 900,
+      });
+    }
+  }, [isStory3D, reducedMotion]);
+
   // Main GSAP / ScrollTrigger lifecycle inside gsap.context()
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -175,7 +310,9 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
     const sh = shRef.current;
     if (!root || !sh) return;
 
-    sh.style.setProperty("--sbg", bgOf(catalog[0].items[0].variants[0][1]));
+    const firstHex =
+      catalog[0]?.items[0]?.variants[0]?.hex || "#f2c14e";
+    sh.style.setProperty("--sbg", bgOf(firstHex));
 
     if (still) {
       ScrollTrigger.refresh();
@@ -265,12 +402,16 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
             setStoryStep(n);
             if (artRef.current) {
               gsap.killTweensOf(artRef.current, "rotationY");
-              gsap.to(artRef.current, {
-                rotationY: n * 180,
-                transformPerspective: 900,
-                duration: 0.9,
-                ease: "power2.inOut",
-              });
+              if (isStory3DRef.current) {
+                gsap.set(artRef.current, { rotationY: 0 });
+              } else {
+                gsap.to(artRef.current, {
+                  rotationY: n * 180,
+                  transformPerspective: 900,
+                  duration: 0.9,
+                  ease: "power2.inOut",
+                });
+              }
             }
             if (prevStepRef.current >= 0 && noRef.current) {
               gsap.fromTo(
@@ -312,7 +453,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
 
     if (mode === 0) return;
 
-    const col = bgOf(variant[1]);
+    const col = bgOf(variant.hex);
 
     if (catChanged && animRef.current && stageRef.current) {
       gsap.from(stageRef.current.querySelectorAll(".shci"), {
@@ -345,7 +486,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
     (delta: number) => {
       const items = catalog[scRef.current]?.items || [];
       const n = items.length;
-      if (!n) return;
+      if (n <= 1) return;
       pendingAnimRef.current = 1;
       setSp((prev) => (prev + delta + n) % n);
       setSv(0);
@@ -409,7 +550,8 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
   const selectVariant = (idx: number) => {
     setSv(idx);
     setAdded(false);
-    const nextColor = bgOf(product.variants[idx][1]);
+    const chosen = variants[idx] || variant;
+    const nextColor = bgOf(chosen.hex);
     spendRef.current = null;
     shRef.current?.style.setProperty("--sbg", nextColor);
   };
@@ -417,7 +559,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
   const handleAdd = (e: ReactMouseEvent<HTMLButtonElement>) => {
     addItem({
       n: product.name,
-      o: variant[0],
+      o: variant.label,
       p: product.price,
       q: sq,
     });
@@ -431,6 +573,46 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
 
   const totalItems = category.items.length;
 
+  const carouselSlots: CarouselSlotDescriptor[] = useMemo(
+    () =>
+      category.items.map((item, idx) => {
+        let k = ((idx - safeSp) % totalItems + totalItems) % totalItems;
+        if (k > totalItems / 2) k -= totalItems;
+        const firstVar = item.variants[0]?.label || "Classic";
+        const activeVariant = idx === safeSp ? variant.label : firstVar;
+        return {
+          slotKey: `c${idx}`,
+          itemIndex: idx,
+          productName: item.name,
+          art: item.art,
+          imageUrl: item.imageUrl,
+          variantName: activeVariant,
+          k,
+          isCenter: k === 0,
+        };
+      }),
+    [category, safeSp, totalItems, variant]
+  );
+
+  const storySlot: StorySlotDescriptor = useMemo(
+    () => ({
+      productName: product.name,
+      art: product.art,
+      imageUrl: product.imageUrl,
+      variantName: variant.label,
+      storyStep,
+    }),
+    [product.name, product.art, product.imageUrl, variant.label, storyStep]
+  );
+
+  const hasPrototypeInCategory = useMemo(
+    () =>
+      category.items.some((item) =>
+        isPrototype3D(item.name, item.art, item.imageUrl)
+      ) || isPrototype3D(product.name, product.art, product.imageUrl),
+    [category, product.name, product.art, product.imageUrl]
+  );
+
   return (
     <div ref={rootRef}>
       <div
@@ -439,10 +621,21 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
         ref={shRef}
         style={{ "--sbg": initialColor } as CSSProperties}
       >
+        {canvasActive ? (
+          <ShopCanvas3D
+            carouselSlots={carouselSlots}
+            storySlot={storySlot}
+            cardArtElements={cardArtElsRef.current}
+            storyArtElement={storyArtEl}
+            paused={!inViewport || !tabVisible || !hasPrototypeInCategory}
+            isSoftwareGl={webgl.isSoftwareGl}
+            onReadySlotsChange={handleReadySlotsChange}
+          />
+        ) : null}
         <section className="sx1" id="sx1">
           <div className="shrv" id="sh-rv" ref={rvRef} />
           <i className="sh-cnt" id="sh-cnt" aria-hidden="true">
-            <span ref={cntSpanRef}>{`0${sp + 1}`}</span>
+            <span ref={cntSpanRef}>{String(safeSp + 1).padStart(2, "0")}</span>
           </i>
           <nav className="sh-cats" id="sh-cats" aria-label="Shop categories">
             {catalog.map((cat, idx) => (
@@ -468,23 +661,37 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
             }}
           >
             {category.items.map((item, idx) => {
-              let k = ((idx - sp) % totalItems + totalItems) % totalItems;
+              let k = ((idx - safeSp) % totalItems + totalItems) % totalItems;
               if (k > totalItems / 2) k -= totalItems;
-              const color = idx === sp ? variant[1] : item.variants[0][1];
+              const fallbackVar = item.variants[0] || {
+                label: "Classic",
+                hex: "#f2c14e",
+              };
+              const activeVar = idx === safeSp ? variant : fallbackVar;
+              const slotKey = `c${idx}`;
+              const cardIs3D =
+                canvasActive &&
+                isPrototype3D(item.name, item.art, item.imageUrl) &&
+                readySet.has(slotKey);
+              const farCard = Math.abs(k) > 2;
 
               return (
                 <button
-                  key={`${category.name}-${item.name}`}
+                  key={`${category.name}-${item.slug || item.name}`}
                   type="button"
                   className={`shc${k === 0 ? " on" : ""}`}
                   data-i={idx}
                   data-k={k}
                   aria-label={item.name}
                   style={{
-                    transform: `translate(-50%,-50%) translateX(calc(var(--cw)*var(--ko)*${k})) rotateY(${
-                      -k * 16
-                    }deg) translateZ(${-Math.abs(k) * 70}px)`,
-                    zIndex: 3 - Math.abs(k),
+                    transform: `translate(-50%,-50%) translateX(calc(var(--cw)*var(--ko)*${k})) translateY(${
+                      Math.abs(k) * 14
+                    }px) rotateY(${-k * 20}deg) rotateZ(${
+                      k * 3.5
+                    }deg) translateZ(${-Math.abs(k) * 110}px)`,
+                    zIndex: Math.max(0, 3 - Math.abs(k)),
+                    opacity: farCard ? 0 : undefined,
+                    pointerEvents: farCard ? "none" : undefined,
                   }}
                   onClick={() => {
                     if (movedRef.current) return;
@@ -502,15 +709,21 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
                   }}
                 >
                   <span className="shci">
-                    <span className="shca">
-                      <ProductSvg
+                    <span
+                      className={`shca${cardIs3D ? " is-3d" : ""}`}
+                      ref={(el) => {
+                        cardArtElsRef.current[slotKey] = el;
+                      }}
+                    >
+                      <ProductArtwork
                         name={item.name}
+                        variantName={activeVar.label}
                         art={item.art}
-                        color={color}
+                        imageUrl={item.imageUrl}
+                        color={activeVar.hex}
+                        priority={k === 0}
                       />
                     </span>
-                    <b>{item.name}</b>
-                    <span>{money(item.price)}</span>
                   </span>
                 </button>
               );
@@ -522,6 +735,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
             type="button"
             data-nav="-1"
             aria-label="Previous product"
+            hidden={totalItems <= 1}
             onClick={() => navigateProduct(-1)}
           >
             &#8249;
@@ -531,6 +745,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
             type="button"
             data-nav="1"
             aria-label="Next product"
+            hidden={totalItems <= 1}
             onClick={() => navigateProduct(1)}
           >
             &#8250;
@@ -612,12 +827,12 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
                   {product.name}
                 </h2>
                 <div className="sh-opts" id="sh-o">
-                  {product.variants.map(([label, hex], idx) => (
+                  {variants.map(({ label, hex }, idx) => (
                     <button
-                      key={label}
+                      key={`${label}-${idx}`}
                       type="button"
                       data-v={idx}
-                      className={idx === sv ? "on" : undefined}
+                      className={idx === safeSv ? "on" : undefined}
                       onClick={() => selectVariant(idx)}
                     >
                       <i style={{ background: hex }} />
@@ -625,22 +840,26 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
                     </button>
                   ))}
                 </div>
-                <p className="mt">More in this category</p>
-                <div className="sh-opts" id="sh-more">
-                  {category.items.map((item, idx) =>
-                    idx === sp ? null : (
-                      <button
-                        key={item.name}
-                        type="button"
-                        className="chip"
-                        data-p={idx}
-                        onClick={() => selectProduct(idx, 2)}
-                      >
-                        {item.name}
-                      </button>
-                    )
-                  )}
-                </div>
+                {category.items.length > 1 ? (
+                  <>
+                    <p className="mt">More in this category</p>
+                    <div className="sh-opts" id="sh-more">
+                      {category.items.map((item, idx) =>
+                        idx === safeSp ? null : (
+                          <button
+                            key={item.slug || item.name}
+                            type="button"
+                            className="chip"
+                            data-p={idx}
+                            onClick={() => selectProduct(idx, 2)}
+                          >
+                            {item.name}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </>
+                ) : null}
               </div>
 
               <div
@@ -652,7 +871,7 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
                   {product.name}
                 </h2>
                 <p className="lede" id="sh-ov">
-                  {variant[0]}
+                  {variant.label}
                 </p>
                 <div className="sh-pr" id="sh-pr">
                   {money(product.price)}
@@ -687,11 +906,18 @@ export function ShopView({ catalog }: { catalog: Category[] }) {
               </div>
             </div>
 
-            <div className="sh-art" id="sh-art" ref={artRef}>
-              <ProductSvg
+            <div
+              className={`sh-art${isStory3D && readySet.has("story") ? " is-3d" : ""}`}
+              id="sh-art"
+              ref={setArtNode}
+            >
+              <ProductArtwork
                 name={product.name}
+                variantName={variant.label}
                 art={product.art}
-                color={variant[1]}
+                imageUrl={product.imageUrl}
+                color={variant.hex}
+                priority
               />
             </div>
 

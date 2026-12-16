@@ -9,6 +9,12 @@ import {
 } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import {
+  DEFAULT_SERVICES,
+  extractCityState,
+  safeHref,
+} from "@/lib/defaults";
+import type { ServiceItem, SiteSettings } from "@/lib/types";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
@@ -26,22 +32,19 @@ const SPARKS = [-100, -72, -44, -16].map((deg, i) => {
   };
 });
 
-const MQ1 = [
-  "Daycare",
-  "Overnight Boarding",
-  "Grooming",
-  "Boutique",
-  "Austin, TX",
-];
-const MQ2 = [
-  "First day free",
-  "Wag & Wander",
-  "Play · Cuddles · Care",
-  "South Congress",
-];
+const DEFAULT_SUMMARIES: Record<string, string> = {
+  daycare:
+    "Supervised group play, rest time, and lots of cuddles. Perfect for busy work days.",
+  "overnight boarding":
+    "A cozy, safe sleepover with evening play and a morning walk.",
+  grooming:
+    "Bath, haircut, nail trim, and ear cleaning. Your dog leaves clean and happy.",
+  boutique:
+    "Healthy treats, toys, and everyday essentials for your dog.",
+};
 
 function SplitWords({ text }: { text: string }) {
-  const parts = text.split(/(\s+)/);
+  const parts = text.trim().split(/(\s+)/);
   return (
     <>
       {parts.map((part, idx) => {
@@ -75,7 +78,88 @@ function MarqueeTrack({ items, reverse }: { items: string[]; reverse?: boolean }
   );
 }
 
-export function HomePartA() {
+function ServiceIcon({ name, index }: { name: string; index: number }) {
+  const lower = name.toLowerCase();
+  if (lower.includes("board") || index === 1) {
+    return (
+      <svg
+        className="ic"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+      </svg>
+    );
+  }
+  if (lower.includes("groom") || index === 2) {
+    return (
+      <svg
+        className="ic"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        aria-hidden="true"
+      >
+        <circle cx="8" cy="15" r="5" />
+        <circle cx="16.5" cy="9" r="3.4" />
+        <circle cx="17" cy="18" r="2" />
+      </svg>
+    );
+  }
+  if (lower.includes("boutique") || lower.includes("shop") || index === 3) {
+    return (
+      <svg
+        className="ic"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 8h12l-1 12H7L6 8zM9 8a3 3 0 0 1 6 0" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
+      <use href="#paw" />
+    </svg>
+  );
+}
+
+function getServiceSummary(svc: ServiceItem): string {
+  const lower = svc.name.toLowerCase();
+  const def = DEFAULT_SERVICES.find((d) => d.name.toLowerCase() === lower);
+  const sameItems =
+    def &&
+    svc.items.length === def.items.length &&
+    svc.items.every((item, i) => item === def.items[i]);
+
+  if (sameItems && DEFAULT_SUMMARIES[lower]) {
+    return DEFAULT_SUMMARIES[lower];
+  }
+  if (DEFAULT_SUMMARIES[lower] && svc.items.length === 0) {
+    return DEFAULT_SUMMARIES[lower];
+  }
+  if (svc.items.length > 0) {
+    const cleanItems = svc.items.filter((i) => !/first day free/i.test(i));
+    if (cleanItems.length > 0) {
+      return `${cleanItems.join(", ")}.`;
+    }
+  }
+  return DEFAULT_SUMMARIES[lower] || "";
+}
+
+export function HomePartA({
+  settings,
+  services,
+}: {
+  settings: SiteSettings;
+  services: ServiceItem[];
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
   const dogRef = useRef<HTMLDivElement>(null);
@@ -85,11 +169,28 @@ export function HomePartA() {
   const vhRef = useRef<HTMLVideoElement>(null);
   const vwRef = useRef<HTMLVideoElement>(null);
 
+  const { offer, contact, hero } = settings;
+  const cityState = extractCityState(contact.address);
+
+  const mq1 = [
+    ...(services.length > 0 ? services.map((s) => s.name) : ["Daycare", "Overnight Boarding", "Grooming", "Boutique"]),
+    cityState,
+  ];
+  const mq2 = [
+    ...(offer.enabled && offer.pill ? [offer.pill] : []),
+    "Wag & Wander",
+    "Play · Cuddles · Care",
+    "South Congress",
+  ];
+
+  const ringTextBase = (offer.pill || "FIRST DAY FREE").trim().toUpperCase();
+  const ringText = `${ringTextBase} ✦ ${ringTextBase} ✦ ${ringTextBase} ✦`;
+
   // Poodle video state machine (wave -> idle / tongue / woo) + SVG sparks
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    const hero = heroRef.current;
+    const heroEl = heroRef.current;
     const dog = dogRef.current;
     const g = spgRef.current;
     const vi = viRef.current;
@@ -97,7 +198,7 @@ export function HomePartA() {
     const vh = vhRef.current;
     const vw = vwRef.current;
 
-    if (!hero || !dog || !g || !vi || !vt || !vh || !vw) return;
+    if (!heroEl || !dog || !g || !vi || !vt || !vh || !vw) return;
 
     const el = { wave: vw, idle: vi, tongue: vt, woo: vh } as const;
     type VideoKey = keyof typeof el;
@@ -264,7 +365,7 @@ export function HomePartA() {
         if (vis) c.play().catch(() => {});
         else c.pause();
       });
-      io.observe(hero);
+      io.observe(heroEl);
     }
 
     return () => {
@@ -342,9 +443,10 @@ export function HomePartA() {
         },
       });
 
-      // h2.rv word reveals
+      // h2.rv word reveals (handles arbitrary word counts)
       root.querySelectorAll<HTMLElement>("h2.rv").forEach((h) => {
         const words = h.querySelectorAll(".w");
+        if (!words.length) return;
         gsap.from(words, {
           yPercent: 115,
           rotate: 6,
@@ -355,25 +457,32 @@ export function HomePartA() {
         });
       });
 
-      // #free ring rotation scrub & badge pop
-      gsap.to(".ring", {
-        rotation: "+=240",
-        ease: "none",
-        scrollTrigger: {
-          trigger: "#free",
-          start: "top bottom",
-          end: "bottom top",
-          scrub: 1,
-        },
-      });
-      gsap.from(".badge", {
-        scale: 0.3,
-        rotate: -90,
-        opacity: 0,
-        duration: 1.2,
-        ease: "back.out(1.6)",
-        scrollTrigger: { trigger: ".badge", start: "top 85%" },
-      });
+      // #free ring rotation scrub & badge pop (only when offer.enabled)
+      const freeSection = root.querySelector("#free");
+      const ringEl = root.querySelector(".ring");
+      const badgeEl = root.querySelector(".badge");
+      if (freeSection && ringEl) {
+        gsap.to(ringEl, {
+          rotation: "+=240",
+          ease: "none",
+          scrollTrigger: {
+            trigger: freeSection,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: 1,
+          },
+        });
+      }
+      if (badgeEl) {
+        gsap.from(badgeEl, {
+          scale: 0.3,
+          rotate: -90,
+          opacity: 0,
+          duration: 1.2,
+          ease: "back.out(1.6)",
+          scrollTrigger: { trigger: badgeEl, start: "top 85%" },
+        });
+      }
 
       // [data-px] parallax
       root.querySelectorAll<HTMLElement>("[data-px]").forEach((p) => {
@@ -434,8 +543,18 @@ export function HomePartA() {
       ScrollTrigger.refresh();
     }, root);
 
-    return () => ctx.revert();
-  }, []);
+    let disposed = false;
+    document.fonts?.ready
+      ?.then(() => {
+        if (!disposed) ScrollTrigger.refresh();
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      ctx.revert();
+    };
+  }, [offer.enabled, offer.heading]);
 
   return (
     <div ref={rootRef}>
@@ -503,7 +622,9 @@ export function HomePartA() {
             <svg viewBox="0 0 24 24">
               <use href="#paw" />
             </svg>
-            First day free · Austin, TX
+            {offer.enabled && offer.pill
+              ? `${offer.pill} · ${cityState}`
+              : cityState}
           </span>
           <h1>
             <span className="brand" aria-label="Wag & Wander">
@@ -513,18 +634,26 @@ export function HomePartA() {
                 <span className="ch">g</span>{" "}
                 <span className="ch amp">&amp;</span>
               </span>
-              <span className="ln" aria-label="Wander">
-                <span className="ch" aria-hidden="true">
-                  Wander
-                </span>
+              <span className="ln" aria-hidden="true">
+                {"Wander".split("").map((ch, idx) => (
+                  <span className="ch" key={idx}>
+                    {ch}
+                  </span>
+                ))}
               </span>
             </span>
-            <small>Dog daycare, grooming &amp; boutique in Austin, TX</small>
+            <small>Dog daycare, grooming &amp; boutique in {cityState}</small>
           </h1>
-          <p className="lead">Where every tail gets a happy day.</p>
+          <p className="lead">{hero.tagline}</p>
           <div className="cta">
-            <Link className="btn" href="/booking" data-cf="">
-              Book your dog&apos;s first day free{" "}
+            <Link
+              className="btn"
+              href={offer.enabled ? safeHref(offer.ctaHref, "/booking") : "/booking"}
+              data-cf=""
+            >
+              {offer.enabled
+                ? "Book your dog\u2019s first day free "
+                : "Book a visit "}
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -602,85 +731,87 @@ export function HomePartA() {
       </section>
 
       <div className="mqs" aria-hidden="true">
-        <MarqueeTrack items={MQ1} />
-        <MarqueeTrack items={MQ2} reverse />
+        <MarqueeTrack items={mq1} />
+        <MarqueeTrack items={mq2} reverse />
       </div>
 
-      <section id="free" aria-labelledby="free-h">
-        <svg
-          className="fl"
-          style={{ width: "70px", left: "6%", top: "12%" }}
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          data-px="-80"
-        >
-          <use href="#paw" />
-        </svg>
-        <svg
-          className="fl"
-          style={{ width: "46px", right: "44%", bottom: "10%" }}
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          data-px="60"
-        >
-          <use href="#star" />
-        </svg>
-        <div className="wrap">
-          <div>
-            <span className="eyebrow">New here?</span>
-            <h2
-              className="disp rv"
-              id="free-h"
-              aria-label="Your dog's first day is on us."
-            >
-              <SplitWords text="Your dog's first day is on us." />
-            </h2>
-            <p className="t">
-              Come in for a free day of daycare with a short trial assessment,
-              so we can make sure your pup feels comfortable, safe and ready to
-              play.
-            </p>
-            <Link className="btn" href="/booking" data-cf="">
-              Claim the free day{" "}
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+      {offer.enabled ? (
+        <section id="free" aria-labelledby="free-h">
+          <svg
+            className="fl"
+            style={{ width: "70px", left: "6%", top: "12%" }}
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            data-px="-80"
+          >
+            <use href="#paw" />
+          </svg>
+          <svg
+            className="fl"
+            style={{ width: "46px", right: "44%", bottom: "10%" }}
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            data-px="60"
+          >
+            <use href="#star" />
+          </svg>
+          <div className="wrap">
+            <div>
+              <span className="eyebrow">{offer.eyebrow}</span>
+              <h2
+                className="disp rv"
+                id="free-h"
+                aria-label={offer.heading}
               >
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </Link>
-          </div>
-          <div className="badge" aria-hidden="true">
-            <svg className="ring" viewBox="0 0 200 200">
-              <defs>
-                <path
-                  id="cp"
-                  d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0"
-                />
-              </defs>
-              <text>
-                <textPath
-                  href="#cp"
-                  textLength="498"
-                  lengthAdjust="spacing"
+                <SplitWords text={offer.heading} />
+              </h2>
+              <p className="t">{offer.body}</p>
+              <Link
+                className="btn"
+                href={safeHref(offer.ctaHref, "/booking")}
+                data-cf=""
+              >
+                {offer.ctaLabel}{" "}
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
-                  FIRST DAY FREE ✦ FIRST DAY FREE ✦ FIRST DAY FREE ✦
-                </textPath>
-              </text>
-            </svg>
-            <div className="bc">
-              <svg viewBox="0 0 24 24">
-                <use href="#paw" />
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <div className="badge" aria-hidden="true">
+              <svg className="ring" viewBox="0 0 200 200">
+                <defs>
+                  <path
+                    id="cp"
+                    d="M100,100 m-80,0 a80,80 0 1,1 160,0 a80,80 0 1,1 -160,0"
+                  />
+                </defs>
+                <text>
+                  <textPath
+                    href="#cp"
+                    textLength="498"
+                    lengthAdjust="spacing"
+                  >
+                    {ringText}
+                  </textPath>
+                </text>
               </svg>
-              <b>FREE</b>
+              <div className="bc">
+                <svg viewBox="0 0 24 24">
+                  <use href="#paw" />
+                </svg>
+                <b>{offer.badge}</b>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section id="services" className="sheet" aria-labelledby="sv-h">
         <div className="wrap">
@@ -699,102 +830,46 @@ export function HomePartA() {
             </p>
           </div>
           <div className="cards">
-            <div className="cw">
-              <article className="card c1">
-                <svg className="ic" viewBox="0 0 24 24" aria-hidden="true">
-                  <use href="#paw" />
-                </svg>
-                <h3>Daycare</h3>
-                <div className="pr">
-                  <span className="big">
-                    $
-                    <span className="num" data-to="35">
-                      35
-                    </span>
-                  </span>{" "}
-                  / day
+            {services.map((svc, idx) => {
+              const cardClass = `card c${(idx % 4) + 1}`;
+              const isFrom = /^from\b/i.test(svc.unit.trim());
+              return (
+                <div className="cw" key={svc.id || svc.name}>
+                  <article className={cardClass}>
+                    <ServiceIcon name={svc.name} index={idx} />
+                    <h3>{svc.name}</h3>
+                    <div className="pr">
+                      {svc.price > 0 ? (
+                        isFrom ? (
+                          <>
+                            from{" "}
+                            <span className="big">
+                              $
+                              <span className="num" data-to={svc.price}>
+                                {svc.price}
+                              </span>
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="big">
+                              $
+                              <span className="num" data-to={svc.price}>
+                                {svc.price}
+                              </span>
+                            </span>
+                            {svc.unit ? ` / ${svc.unit}` : null}
+                          </>
+                        )
+                      ) : (
+                        svc.unit
+                      )}
+                    </div>
+                    <p>{getServiceSummary(svc)}</p>
+                  </article>
                 </div>
-                <p>
-                  Supervised group play, rest time, and lots of cuddles. Perfect
-                  for busy work days.
-                </p>
-              </article>
-            </div>
-            <div className="cw">
-              <article className="card c2">
-                <svg
-                  className="ic"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
-                </svg>
-                <h3>Overnight Boarding</h3>
-                <div className="pr">
-                  <span className="big">
-                    $
-                    <span className="num" data-to="55">
-                      55
-                    </span>
-                  </span>{" "}
-                  / night
-                </div>
-                <p>
-                  A cozy, safe sleepover with evening play and a morning walk.
-                </p>
-              </article>
-            </div>
-            <div className="cw">
-              <article className="card c3">
-                <svg
-                  className="ic"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  aria-hidden="true"
-                >
-                  <circle cx="8" cy="15" r="5" />
-                  <circle cx="16.5" cy="9" r="3.4" />
-                  <circle cx="17" cy="18" r="2" />
-                </svg>
-                <h3>Grooming</h3>
-                <div className="pr">
-                  from{" "}
-                  <span className="big">
-                    $
-                    <span className="num" data-to="65">
-                      65
-                    </span>
-                  </span>
-                </div>
-                <p>
-                  Bath, haircut, nail trim, and ear cleaning. Your dog leaves
-                  clean and happy.
-                </p>
-              </article>
-            </div>
-            <div className="cw">
-              <article className="card c4">
-                <svg
-                  className="ic"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M6 8h12l-1 12H7L6 8zM9 8a3 3 0 0 1 6 0" />
-                </svg>
-                <h3>Boutique</h3>
-                <div className="pr">Treats · Toys · Essentials</div>
-                <p>
-                  Healthy treats, toys, and everyday essentials for your dog.
-                </p>
-              </article>
-            </div>
+              );
+            })}
           </div>
         </div>
       </section>

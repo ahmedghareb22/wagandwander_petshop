@@ -10,6 +10,10 @@ import { Header } from "@/components/Header";
 import { MobileMenu } from "@/components/MobileMenu";
 import { CartDrawer } from "@/components/CartDrawer";
 import { Footer } from "@/components/Footer";
+import { getServices, getSiteSettings } from "@/lib/content";
+import { extractCityState } from "@/lib/defaults";
+
+export const revalidate = 60;
 
 const fredoka = Fredoka({
   subsets: ["latin"],
@@ -25,18 +29,35 @@ const shrikhand = Shrikhand({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Dog Daycare in Austin, TX | Wag & Wander — Daycare, Grooming & Boutique",
-  description:
-    "Wag & Wander is a dog daycare, grooming and boutique on South Congress in Austin, TX. Daycare $35/day, boarding $55/night, grooming from $65. Your dog's first day is free.",
-  openGraph: {
-    type: "website",
-    siteName: "Wag & Wander",
-    title: "Dog Daycare in Austin, TX | Wag & Wander",
-    description:
-      "Dog daycare, overnight boarding, grooming and a boutique in Austin, TX. Book your dog's first day free.",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const [settings, services] = await Promise.all([
+    getSiteSettings(),
+    getServices(),
+  ]);
+  const cityState = extractCityState(settings.contact.address);
+  const daycare = services.find((s) => /daycare/i.test(s.name));
+  const boarding = services.find((s) => /board/i.test(s.name));
+  const grooming = services.find((s) => /groom/i.test(s.name));
+  const dcPrice = daycare?.price ?? 35;
+  const bdPrice = boarding?.price ?? 55;
+  const grPrice = grooming?.price ?? 65;
+
+  const freeDesc = settings.offer.enabled ? " Your dog's first day is free." : "";
+  const freeOg = settings.offer.enabled
+    ? " Book your dog's first day free."
+    : "";
+
+  return {
+    title: `Dog Daycare in ${cityState} | Wag & Wander — Daycare, Grooming & Boutique`,
+    description: `Wag & Wander is a dog daycare, grooming and boutique on South Congress in ${cityState}. Daycare $${dcPrice}/day, boarding $${bdPrice}/night, grooming from $${grPrice}.${freeDesc}`,
+    openGraph: {
+      type: "website",
+      siteName: "Wag & Wander",
+      title: `Dog Daycare in ${cityState} | Wag & Wander`,
+      description: `Dog daycare, overnight boarding, grooming and a boutique in ${cityState}.${freeOg}`,
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#034d54",

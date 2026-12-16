@@ -1,64 +1,88 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/ContactForm";
 import { PageEntrance } from "@/components/PageEntrance";
+import { getServices, getSiteSettings } from "@/lib/content";
+import { formatHoursSentence, toTelHref } from "@/lib/defaults";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "About, Contact & FAQ | Wag & Wander — Dog Daycare in Austin, TX",
 };
 
-const FAQ_JSON_LD = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: [
-    {
-      "@type": "Question",
-      name: "Is my dog’s first day really free?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Yes. The first day of daycare is free and includes a short trial assessment so your dog feels comfortable.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "Which vaccines are required?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Rabies, DHPP and Bordetella must be up to date for every dog.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "What are your hours?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Monday to Saturday, 7 AM to 7 PM. We are closed on Sundays.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "How much does daycare, boarding and grooming cost?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Daycare is $35 per day, overnight boarding is $55 per night and grooming starts from $65.",
-      },
-    },
-    {
-      "@type": "Question",
-      name: "How do I book?",
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: "Use the booking form on our website or call (512) 555-0147.",
-      },
-    },
-  ],
-};
+interface FaqItem {
+  question: string;
+  answer: string;
+}
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const [settings, services] = await Promise.all([
+    getSiteSettings(),
+    getServices(),
+  ]);
+
+  const { offer, contact } = settings;
+  const daycare = services.find((s) => /daycare/i.test(s.name));
+  const boarding = services.find((s) => /board/i.test(s.name));
+  const grooming = services.find((s) => /groom/i.test(s.name));
+  const dcPrice = daycare?.price ?? 35;
+  const bdPrice = boarding?.price ?? 55;
+  const grPrice = grooming?.price ?? 65;
+
+  const hoursAnswer = formatHoursSentence(contact.hours);
+  const pricingAnswer = `Daycare is $${dcPrice} per day, overnight boarding is $${bdPrice} per night and grooming starts from $${grPrice}.`;
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    contact.address
+  )}`;
+
+  const faqItems: FaqItem[] = [
+    ...(offer.enabled
+      ? [
+          {
+            question: "Is my dog’s first day really free?",
+            answer:
+              "Yes. The first day of daycare is free and includes a short trial assessment so your dog feels comfortable.",
+          },
+        ]
+      : []),
+    {
+      question: "Which vaccines are required?",
+      answer: "Rabies, DHPP and Bordetella must be up to date for every dog.",
+    },
+    {
+      question: "What are your hours?",
+      answer: `${hoursAnswer.replace(/\.$/, "")}.`,
+    },
+    {
+      question: "How much do daycare, boarding and grooming cost?",
+      answer: pricingAnswer,
+    },
+    {
+      question: "How do I book?",
+      answer: `Use the booking form or call ${contact.phone}.`,
+    },
+  ];
+
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqItems.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
+
   return (
     <main id="v-visit">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c"),
+        }}
       />
       <PageEntrance>
         <section className="pg">
@@ -74,9 +98,9 @@ export default function ContactPage() {
               <div style={{ display: "grid", gap: "18px" }}>
                 <a
                   className="map"
-                  href="https://www.google.com/maps/search/?api=1&query=1234+South+Congress+Ave+Austin+TX+78704"
+                  href={mapUrl}
                   target="_blank"
-                  rel="noopener"
+                  rel="noopener noreferrer"
                   aria-label="Open Wag & Wander in Google Maps"
                 >
                   <svg
@@ -115,27 +139,25 @@ export default function ContactPage() {
                   </svg>
                 </a>
                 <p>
-                  <b>1234 South Congress Ave, Austin, TX 78704</b>
+                  <b>{contact.address}</b>
                   <br />
-                  Mon–Sat · 7 AM–7 PM · Sunday closed
+                  {contact.hours}
                   <br />
-                  <a href="tel:+15125550147">(512) 555-0147</a> ·{" "}
-                  <a href="mailto:hello@wagandwander.com">
-                    hello@wagandwander.com
-                  </a>
+                  <a href={toTelHref(contact.phone)}>{contact.phone}</a> ·{" "}
+                  <a href={`mailto:${contact.email}`}>{contact.email}</a>
                 </p>
                 <div>
                   <a
                     className="btn ghost sm"
-                    href="https://www.google.com/maps/search/?api=1&query=1234+South+Congress+Ave+Austin+TX+78704"
+                    href={mapUrl}
                     target="_blank"
-                    rel="noopener"
+                    rel="noopener noreferrer"
                   >
                     Open in Google Maps
                   </a>
                 </div>
               </div>
-              <ContactForm />
+              <ContactForm contactEmail={contact.email} />
             </div>
             <div className="faq">
               <h2
@@ -147,36 +169,12 @@ export default function ContactPage() {
               >
                 Good to know
               </h2>
-              <details>
-                <summary>Is my dog’s first day really free?</summary>
-                <p>
-                  Yes. The first day of daycare is free and includes a short
-                  trial assessment so your dog feels comfortable.
-                </p>
-              </details>
-              <details>
-                <summary>Which vaccines are required?</summary>
-                <p>
-                  Rabies, DHPP and Bordetella must be up to date for every dog.
-                </p>
-              </details>
-              <details>
-                <summary>What are your hours?</summary>
-                <p>
-                  Monday to Saturday, 7 AM to 7 PM. We are closed on Sundays.
-                </p>
-              </details>
-              <details>
-                <summary>How much do daycare, boarding and grooming cost?</summary>
-                <p>
-                  Daycare is $35 per day, overnight boarding is $55 per night and
-                  grooming starts from $65.
-                </p>
-              </details>
-              <details>
-                <summary>How do I book?</summary>
-                <p>Use the booking form or call (512) 555-0147.</p>
-              </details>
+              {faqItems.map((item) => (
+                <details key={item.question}>
+                  <summary>{item.question}</summary>
+                  <p>{item.answer}</p>
+                </details>
+              ))}
             </div>
           </div>
         </section>

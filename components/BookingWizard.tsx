@@ -10,15 +10,16 @@ import {
   type FormEvent,
 } from "react";
 import gsap from "gsap";
+import {
+  DEFAULT_SERVICES,
+  DEFAULT_SITE_SETTINGS,
+  formatHoursSentence,
+  splitHoursLines,
+} from "@/lib/defaults";
+import type { ServiceItem, SiteSettings } from "@/lib/types";
 import { useMotion } from "./MotionShell";
 
 type ServiceKey = "daycare" | "board" | "groom" | "";
-
-const SV: Record<Exclude<ServiceKey, "">, [string, string]> = {
-  daycare: ["Daycare", "$35 / day"],
-  board: ["Overnight Boarding", "$55 / night"],
-  groom: ["Grooming", "from $65"],
-};
 
 interface BookingErrors {
   owner?: string;
@@ -46,10 +47,31 @@ const dateTxt = (s: string) =>
       })
     : "";
 
-export function BookingWizard() {
+export function BookingWizard({
+  settings = DEFAULT_SITE_SETTINGS,
+  services = DEFAULT_SERVICES,
+}: {
+  settings?: SiteSettings;
+  services?: ServiceItem[];
+}) {
   const { burst, scrollTo } = useMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const fsetRefs = useRef<Array<HTMLFieldSetElement | null>>([null, null, null]);
+
+  const { offer, contact: siteContact } = settings;
+  const daycareSvc = services.find((s) => /daycare/i.test(s.name)) || DEFAULT_SERVICES[0];
+  const boardSvc = services.find((s) => /board/i.test(s.name)) || DEFAULT_SERVICES[1];
+  const groomSvc = services.find((s) => /groom/i.test(s.name)) || DEFAULT_SERVICES[2];
+
+  const svMap: Record<Exclude<ServiceKey, "">, [string, string]> = {
+    daycare: [daycareSvc.name, `$${daycareSvc.price} / ${daycareSvc.unit || "day"}`],
+    board: [boardSvc.name, `$${boardSvc.price} / ${boardSvc.unit || "night"}`],
+    groom: [groomSvc.name, `from $${groomSvc.price}`],
+  };
+
+  const openHoursMain = formatHoursSentence(
+    splitHoursLines(siteContact.hours)[0] || siteContact.hours
+  ).replace(/\s*·\s*/g, ", ");
 
   const [step, setStep] = useState(0);
   const [minDate, setMinDate] = useState("");
@@ -236,7 +258,7 @@ export function BookingWizard() {
     showStep(0);
   };
 
-  const svcInfo = service ? SV[service] : null;
+  const svcInfo = service ? svMap[service] : null;
   const formattedDate = dateTxt(date.trim());
   const firstName = owner.trim().split(" ")[0] || "";
 
@@ -256,7 +278,7 @@ export function BookingWizard() {
     : "";
 
   const mailHref =
-    "mailto:hello@wagandwander.com?subject=" +
+    `mailto:${settings.contact.email}?subject=` +
     encodeURIComponent(`Booking request: ${dog.trim()}`) +
     "&body=" +
     encodeURIComponent(mailBody);
@@ -330,23 +352,26 @@ export function BookingWizard() {
               Let&apos;s get your pup booked in.
             </h1>
             <p>
-              Tell us about your dog and pick a date. Your dog&apos;s first day
-              of daycare is free, with a short trial assessment.
+              {offer.enabled
+                ? "Tell us about your dog and pick a date. Your dog\u2019s first day of daycare is free, with a short trial assessment."
+                : "Tell us about your dog and pick a date for daycare, boarding, or grooming."}
             </p>
             <ul className="perks">
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 12l5 5L20 6" />
-                </svg>
-                First day of daycare is free
-              </li>
+              {offer.enabled ? (
+                <li>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 12l5 5L20 6" />
+                  </svg>
+                  First day of daycare is free
+                </li>
+              ) : null}
               <li>
                 <svg
                   viewBox="0 0 24 24"
@@ -384,7 +409,7 @@ export function BookingWizard() {
                 >
                   <path d="M4 12l5 5L20 6" />
                 </svg>
-                Open Monday to Saturday, 7 AM to 7 PM
+                Open {openHoursMain}
               </li>
             </ul>
             <img
@@ -546,13 +571,16 @@ export function BookingWizard() {
                         <use href="#paw" />
                       </svg>
                       <span>
-                        <b>Daycare</b>
+                        <b>{daycareSvc.name}</b>
                         <small>
-                          First day free · supervised play, rest &amp; cuddles
+                          {offer.enabled
+                            ? "First day free · supervised play, rest & cuddles"
+                            : "Supervised play, rest & cuddles"}
                         </small>
                       </span>
                       <span className="pr">
-                        $35<small> /day</small>
+                        ${daycareSvc.price}
+                        <small> /{daycareSvc.unit || "day"}</small>
                       </span>
                     </label>
 
@@ -580,13 +608,14 @@ export function BookingWizard() {
                         <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
                       </svg>
                       <span>
-                        <b>Overnight Boarding</b>
+                        <b>{boardSvc.name}</b>
                         <small>
                           Cozy sleepover, evening play &amp; a morning walk
                         </small>
                       </span>
                       <span className="pr">
-                        $55<small> /night</small>
+                        ${boardSvc.price}
+                        <small> /{boardSvc.unit || "night"}</small>
                       </span>
                     </label>
 
@@ -618,13 +647,13 @@ export function BookingWizard() {
                         <circle cx="17" cy="18" r="2" />
                       </svg>
                       <span>
-                        <b>Grooming</b>
+                        <b>{groomSvc.name}</b>
                         <small>
                           Bath, haircut, nail trim &amp; ear cleaning
                         </small>
                       </span>
                       <span className="pr">
-                        <small>from </small>$65
+                        <small>from </small>${groomSvc.price}
                       </span>
                     </label>
                   </div>
@@ -648,9 +677,7 @@ export function BookingWizard() {
                   />
                   <em className="err">{errors.date || ""}</em>
                 </label>
-                <p className="hint">
-                  We&apos;re open Monday to Saturday, 7 AM to 7 PM.
-                </p>
+                <p className="hint">We&apos;re open {openHoursMain}.</p>
                 <label className="fld">
                   <span>
                     Anything we should know? <small>(optional)</small>
@@ -755,7 +782,7 @@ export function BookingWizard() {
               <p id="d-p">
                 {svcInfo && date
                   ? `We have ${dog.trim()} down for ${svcInfo[0].toLowerCase()} on ${formattedDate}.${
-                      service === "daycare"
+                      service === "daycare" && offer.enabled
                         ? " Your dog's first day is free, with a short trial assessment."
                         : ""
                     }`

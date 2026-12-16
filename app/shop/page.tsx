@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { ShopView } from "@/components/ShopView";
 import { getCatalog } from "@/lib/products";
 
+export const revalidate = 60;
+
 export const metadata: Metadata = {
   title: "Shop | Wag & Wander — Dog Daycare in Austin, TX",
 };

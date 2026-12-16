@@ -1,35 +1,17 @@
 import { createElement, type ReactNode } from "react";
+import { getCatalogGroups } from "./content";
+import { DEFAULT_PRODUCTS, groupProductsByCategory } from "./defaults";
+import type {
+  ProductArt,
+  ProductItem,
+  ProductVariant as ProductVariantObject,
+  ShopCategoryGroup,
+} from "./types";
 
-export type ArtKey =
-  | "pouch"
-  | "bone"
-  | "rope"
-  | "ball"
-  | "bottle"
-  | "brush"
-  | "jar"
-  | "bandana"
-  | "sweater"
-  | "bow";
-
-export type ProductVariant = [label: string, color: string];
-
-export interface Product {
-  name: string;
-  art: ArtKey;
-  price: number;
-  description: string;
-  bullets: [string, string, string];
-  variants: ProductVariant[];
-}
-
-export interface Category {
-  name: string;
-  title: string;
-  subtitle: string;
-  background: string;
-  items: Product[];
-}
+export type ArtKey = ProductArt;
+export type ProductVariant = ProductVariantObject;
+export type Product = ProductItem;
+export type Category = ShopCategoryGroup;
 
 export const ART: Record<ArtKey, (color: string) => ReactNode> = {
   pouch: (c) =>
@@ -262,196 +244,9 @@ export const ART: Record<ArtKey, (color: string) => ReactNode> = {
     ),
 };
 
-export const SD: Category[] = [
-  {
-    name: "Food",
-    title: "Treats & Food",
-    subtitle: "Real ingredients, baked in small batches.",
-    background: "#ffd98a",
-    items: [
-      {
-        name: "Crunchy Biscuits",
-        art: "pouch",
-        price: 12,
-        description: "Oven-baked biscuits for training and treat time.",
-        bullets: [
-          "Baked in small batches",
-          "No artificial colors",
-          "Crunchy and easy to share",
-        ],
-        variants: [
-          ["Peanut Butter", "#f2c14e"],
-          ["Banana", "#f7e08a"],
-          ["Pumpkin", "#f0821f"],
-        ],
-      },
-      {
-        name: "Salmon Bites",
-        art: "pouch",
-        price: 14,
-        description: "Soft, savory bites that fit any pocket.",
-        bullets: [
-          "Soft chew",
-          "Small bites for any size",
-          "Great for training",
-        ],
-        variants: [
-          ["Salmon", "#f4a58a"],
-          ["Beef", "#c8707a"],
-          ["Chicken", "#f0c7a0"],
-        ],
-      },
-      {
-        name: "Dental Chew",
-        art: "bone",
-        price: 10,
-        description: "A long-lasting chew for calm afternoons.",
-        bullets: ["Long-lasting", "Easy to hold", "Two fresh flavors"],
-        variants: [
-          ["Mint", "#a8d8c0"],
-          ["Parsley", "#8ec79a"],
-        ],
-      },
-    ],
-  },
-  {
-    name: "Toys",
-    title: "Toys & Play",
-    subtitle: "Tug it, chase it, cuddle it.",
-    background: "#b8c4ff",
-    items: [
-      {
-        name: "Rope Tug",
-        art: "rope",
-        price: 9,
-        description: "A tough braided rope for tug-of-war.",
-        bullets: ["Sturdy braid", "Great for two players", "Washable"],
-        variants: [
-          ["Orange", "#f0821f"],
-          ["Teal", "#034d54"],
-          ["Pink", "#e07a8c"],
-        ],
-      },
-      {
-        name: "Squeaky Ball",
-        art: "ball",
-        price: 7,
-        description: "A bouncy ball with a happy squeak.",
-        bullets: [
-          "Bounces high",
-          "Squeaks on every grab",
-          "Fits any mouth size",
-        ],
-        variants: [
-          ["Sunny", "#f2c14e"],
-          ["Coral", "#f4a58a"],
-          ["Sky", "#7fb5e8"],
-        ],
-      },
-      {
-        name: "Plush Bone",
-        art: "bone",
-        price: 11,
-        description: "A soft bone for cuddles and gentle play.",
-        bullets: ["Super soft", "Light to carry", "Machine washable"],
-        variants: [
-          ["Cream", "#f3dcc4"],
-          ["Peach", "#ffb98a"],
-          ["Mint", "#a8d8c0"],
-        ],
-      },
-    ],
-  },
-  {
-    name: "Care",
-    title: "Care & Grooming",
-    subtitle: "The same care we use at the salon.",
-    background: "#b5e0d0",
-    items: [
-      {
-        name: "Oatmeal Shampoo",
-        art: "bottle",
-        price: 13,
-        description: "A gentle bath for everyday fluff.",
-        bullets: ["Gentle formula", "Easy lather", "Salon favorite"],
-        variants: [
-          ["Oatmeal", "#f3dcc4"],
-          ["Lavender", "#c9b8ee"],
-        ],
-      },
-      {
-        name: "Soft Brush",
-        art: "brush",
-        price: 12,
-        description: "A soft brush for daily tangles.",
-        bullets: [
-          "Soft bristles",
-          "Comfortable grip",
-          "Good for most coats",
-        ],
-        variants: [
-          ["Teal", "#4aa3a2"],
-          ["Orange", "#f0821f"],
-        ],
-      },
-      {
-        name: "Paw Balm",
-        art: "jar",
-        price: 10,
-        description: "A little jar of comfort for tired paws.",
-        bullets: ["Easy to apply", "Pocket-sized", "Unscented"],
-        variants: [
-          ["Classic", "#f0c7a0"],
-          ["Shea", "#e8d6b8"],
-        ],
-      },
-    ],
-  },
-  {
-    name: "Wear",
-    title: "Wear & Style",
-    subtitle: "Bandanas, sweaters and bow ties.",
-    background: "#f7b8a0",
-    items: [
-      {
-        name: "Teal Bandana",
-        art: "bandana",
-        price: 9,
-        description: "Our signature bandana, ready for the park.",
-        bullets: ["Soft cotton", "Snap closure", "Three sizes"],
-        variants: [
-          ["Small", "#034d54"],
-          ["Medium", "#034d54"],
-          ["Large", "#034d54"],
-        ],
-      },
-      {
-        name: "Cozy Sweater",
-        art: "sweater",
-        price: 24,
-        description: "A warm knit for chilly walks.",
-        bullets: ["Warm knit", "Easy on and off", "Stretchy fit"],
-        variants: [
-          ["Small", "#f0821f"],
-          ["Medium", "#f0821f"],
-          ["Large", "#f0821f"],
-        ],
-      },
-      {
-        name: "Bow Tie",
-        art: "bow",
-        price: 8,
-        description: "A dapper bow for special days.",
-        bullets: ["Collar clip-on", "Lightweight", "Party ready"],
-        variants: [
-          ["Teal", "#034d54"],
-          ["Orange", "#f0821f"],
-        ],
-      },
-    ],
-  },
-];
+export const SD: Category[] = groupProductsByCategory(DEFAULT_PRODUCTS);
 
 export async function getCatalog(): Promise<Category[]> {
-  return SD;
+  return getCatalogGroups();
 }
+

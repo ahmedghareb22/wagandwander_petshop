@@ -8,7 +8,11 @@ interface FieldErrors {
   message?: string;
 }
 
-export function ContactForm() {
+export function ContactForm({
+  contactEmail = "hello@wagandwander.com",
+}: {
+  contactEmail?: string;
+}) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
@@ -70,7 +74,7 @@ export function ContactForm() {
   };
 
   const mailHref =
-    "mailto:hello@wagandwander.com?subject=" +
+    `mailto:${contactEmail}?subject=` +
     encodeURIComponent(`Message from ${name.trim()}`) +
     "&body=" +
     encodeURIComponent(

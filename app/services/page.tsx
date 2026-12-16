@@ -1,12 +1,44 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageEntrance } from "@/components/PageEntrance";
+import { getServices, getSiteSettings } from "@/lib/content";
+import { splitHoursLines } from "@/lib/defaults";
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Services & Pricing | Wag & Wander — Dog Daycare in Austin, TX",
 };
 
-export default function ServicesPage() {
+function getServiceCta(name: string, index: number): {
+  label: string;
+  href: string;
+  className: string;
+} {
+  const lower = name.toLowerCase();
+  if (lower.includes("boutique") || lower.includes("shop") || index === 3) {
+    return { label: "Visit the shop", href: "/shop", className: "btn ghost" };
+  }
+  if (lower.includes("daycare") || index === 0) {
+    return { label: "Book daycare", href: "/booking", className: "btn lt" };
+  }
+  if (lower.includes("board") || index === 1) {
+    return { label: "Book boarding", href: "/booking", className: "btn" };
+  }
+  if (lower.includes("groom") || index === 2) {
+    return { label: "Book a groom", href: "/booking", className: "btn" };
+  }
+  return { label: "Book a visit", href: "/booking", className: "btn" };
+}
+
+export default async function ServicesPage() {
+  const [settings, services] = await Promise.all([
+    getSiteSettings(),
+    getServices(),
+  ]);
+  const offerEnabled = settings.offer.enabled;
+  const hoursLines = splitHoursLines(settings.contact.hours);
+
   return (
     <main id="v-pricing">
       <PageEntrance>
@@ -19,70 +51,54 @@ export default function ServicesPage() {
               one roof on South Congress.
             </p>
             <div className="pcs">
-              <article className="pc">
-                <h2>Daycare</h2>
-                <div className="amt">
-                  $35<small> / day</small>
-                </div>
-                <ul>
-                  <li>First day free, with a trial assessment</li>
-                  <li>Supervised group play</li>
-                  <li>Rest time &amp; cuddles</li>
-                </ul>
-                <Link className="btn lt" href="/booking">
-                  Book daycare
-                </Link>
-              </article>
-              <article className="pc">
-                <h2>Overnight Boarding</h2>
-                <div className="amt">
-                  $55<small> / night</small>
-                </div>
-                <ul>
-                  <li>Cozy, safe sleepover</li>
-                  <li>Evening play</li>
-                  <li>Morning walk</li>
-                </ul>
-                <Link className="btn" href="/booking">
-                  Book boarding
-                </Link>
-              </article>
-              <article className="pc">
-                <h2>Grooming</h2>
-                <div className="amt">
-                  <small>from </small>$65
-                </div>
-                <ul>
-                  <li>Bath &amp; haircut</li>
-                  <li>Nail trim</li>
-                  <li>Ear cleaning</li>
-                </ul>
-                <Link className="btn" href="/booking">
-                  Book a groom
-                </Link>
-              </article>
-              <article className="pc">
-                <h2>Boutique</h2>
-                <div
-                  className="amt"
-                  style={{ fontSize: "clamp(24px,2.4vw,32px)" }}
-                >
-                  Treats · Toys · Essentials
-                </div>
-                <ul>
-                  <li>Healthy treats</li>
-                  <li>Toys</li>
-                  <li>Everyday essentials</li>
-                </ul>
-                <Link className="btn ghost" href="/shop">
-                  Visit the shop
-                </Link>
-              </article>
+              {services.map((svc, idx) => {
+                const cta = getServiceCta(svc.name, idx);
+                const isFrom = /^from\b/i.test(svc.unit.trim());
+                const visibleItems = offerEnabled
+                  ? svc.items
+                  : svc.items.filter((item) => !/first day free/i.test(item));
+
+                return (
+                  <article className="pc" key={svc.id || svc.name}>
+                    <h2>{svc.name}</h2>
+                    {svc.price > 0 ? (
+                      <div className="amt">
+                        {isFrom ? (
+                          <>
+                            <small>from </small>${svc.price}
+                          </>
+                        ) : (
+                          <>
+                            ${svc.price}
+                            {svc.unit ? <small> / {svc.unit}</small> : null}
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        className="amt"
+                        style={{ fontSize: "clamp(24px,2.4vw,32px)" }}
+                      >
+                        {svc.unit}
+                      </div>
+                    )}
+                    <ul>
+                      {visibleItems.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                    <Link className={cta.className} href={cta.href}>
+                      {cta.label}
+                    </Link>
+                  </article>
+                );
+              })}
             </div>
             <div className="know">
               <span>Rabies, DHPP &amp; Bordetella vaccines required</span>
-              <span>Mon–Sat · 7 AM–7 PM</span>
-              <span>Sunday closed</span>
+              {hoursLines.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </div>
           </div>
         </section>

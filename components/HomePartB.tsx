@@ -9,63 +9,27 @@ import {
 } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import {
+  safeHref,
+  splitHoursLines,
+  toTelHref,
+} from "@/lib/defaults";
+import { IMG, POS, type ImgKey } from "@/lib/media";
+import type {
+  GalleryPhoto,
+  ServiceItem,
+  SiteSettings,
+} from "@/lib/types";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
 }
 
-const IMG = {
-  milo: "/assets/img/milo.webp",
-  bella: "/assets/img/bella.webp",
-  dogs: "/assets/img/dogs.webp",
-  before: "/assets/img/before.webp",
-  after: "/assets/img/after.webp",
-  play: "/assets/img/play.webp",
-  boutique: "/assets/img/boutique.webp",
-  luna: "/assets/img/luna.webp",
-  pickup: "/assets/img/pickup.webp",
-} as const;
+const PREVIEW_HEIGHTS = [300, 380, 340, 260, 360, 300, 340, 280];
 
-const ALT: Record<keyof typeof IMG, string> = {
-  dogs: "Dogs playing together at Wag & Wander dog daycare in Austin, TX",
-  play: "Bright indoor play area at Wag & Wander with a golden retriever",
-  after: "Rocky after grooming: neatly trimmed and fluffy",
-  before: "Rocky before grooming: a shaggy, overgrown coat",
-  bella: "Bella the French Bulldog after grooming",
-  luna: "Luna getting a bubble bath at the grooming salon",
-  milo: "Milo the Golden Retriever playing in the daycare yard",
-  boutique: "Dog treats, toys and leashes on the boutique shelves",
-  pickup: "A happy owner hugging their dog at pick-up time",
-};
-
-const POS: Record<keyof typeof IMG, string> = {
-  dogs: "45% 60%",
-  play: "62% 50%",
-  milo: "55% 50%",
-  bella: "50% 35%",
-  luna: "50% 40%",
-  pickup: "42% 40%",
-  boutique: "75% 50%",
-  after: "50% 40%",
-  before: "50% 40%",
-};
-
-const GAL: Array<[keyof typeof IMG, number, string]> = [
-  ["milo", 300, "Milo the Golden Retriever playing in the yard"],
-  ["bella", 380, "Bella the French Bulldog after grooming"],
-  ["dogs", 340, "Dogs playing together in daycare"],
-  ["after", 260, "Before / after grooming \u2014 Rocky"],
-  ["play", 360, "Our play area inside"],
-  ["boutique", 300, "Treats and toys in the Boutique"],
-  ["luna", 340, "Luna getting a bath"],
-  ["pickup", 280, "Happy pick-up time with the owner"],
-];
-
-const COL_IDX = [
-  [0, 3, 6],
-  [1, 4, 7],
-  [2, 5],
-];
+const URL_TO_POS: Record<string, string> = Object.fromEntries(
+  (Object.keys(IMG) as ImgKey[]).map((k) => [IMG[k], POS[k]])
+);
 
 // Deterministic bubbles matching reference distribution (10px..64px across #grooming)
 const BUBBLES = [
@@ -89,7 +53,7 @@ const ABOUT_TEXT =
   "Wag & Wander is a dog daycare, grooming, and boutique in Austin, Texas. We started Wag & Wander because we believe every dog deserves a happy, safe place to play while their humans are away. Our team loves dogs like our own, and every day here is full of play, cuddles, and care.";
 
 function SplitWords({ text, tag = "w" }: { text: string; tag?: string }) {
-  const parts = text.split(/(\s+)/);
+  const parts = text.trim().split(/(\s+)/);
   return (
     <>
       {parts.map((part, idx) => {
@@ -107,23 +71,27 @@ function SplitWords({ text, tag = "w" }: { text: string; tag?: string }) {
 }
 
 function PhotoFrame({
-  imgKey,
+  src,
+  alt,
   height,
   caption,
+  objectPosition,
 }: {
-  imgKey: keyof typeof IMG;
+  src: string;
+  alt: string;
   height: number;
   caption?: string;
+  objectPosition?: string;
 }) {
   return (
     <div className="fr" style={{ "--h": `${height}px` } as CSSProperties}>
       <div className="in">
         <img
-          src={IMG[imgKey]}
-          alt={ALT[imgKey]}
+          src={src}
+          alt={alt}
           loading="lazy"
           decoding="async"
-          style={{ objectPosition: POS[imgKey] }}
+          style={{ objectPosition: objectPosition || URL_TO_POS[src] || "50% 45%" }}
         />
       </div>
       {caption ? <span className="cap">{caption}</span> : null}
@@ -131,11 +99,51 @@ function PhotoFrame({
   );
 }
 
-export function HomePartB() {
+export function HomePartB({
+  settings,
+  services,
+  gallery,
+}: {
+  settings: SiteSettings;
+  services: ServiceItem[];
+  gallery: GalleryPhoto[];
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const baRef = useRef<HTMLDivElement>(null);
   const rangeRef = useRef<HTMLInputElement>(null);
   const touchedRef = useRef(false);
+
+  const { offer, contact } = settings;
+  const groomingService = services.find((s) => /groom/i.test(s.name));
+  const groomingPrice = groomingService?.price ?? 65;
+
+  const rawGroomItems = groomingService?.items || [];
+  const isDefaultGroomItems =
+    rawGroomItems.length === 3 &&
+    rawGroomItems[0] === "Bath & haircut" &&
+    rawGroomItems[1] === "Nail trim" &&
+    rawGroomItems[2] === "Ear cleaning";
+  const groomingChecklist = isDefaultGroomItems
+    ? ["Bath", "Haircut", "Nail trim", "Ear cleaning"]
+    : rawGroomItems.length > 0
+      ? rawGroomItems
+      : ["Bath", "Haircut", "Nail trim", "Ear cleaning"];
+
+  // First 8 active photos spread across 3 columns cleanly (supports 3..12 photos)
+  const previewPhotos = gallery.slice(0, 8);
+  const columns: Array<Array<{ photo: GalleryPhoto; height: number }>> = [
+    [],
+    [],
+    [],
+  ];
+  previewPhotos.forEach((photo, idx) => {
+    columns[idx % 3].push({
+      photo,
+      height: PREVIEW_HEIGHTS[idx] || 300,
+    });
+  });
+
+  const hoursLines = splitHoursLines(contact.hours);
 
   const setSlider = (value: number) => {
     baRef.current?.style.setProperty("--p", `${value}%`);
@@ -147,9 +155,10 @@ export function HomePartB() {
     if (!root) return;
 
     const ctx = gsap.context(() => {
-      // h2.rv word reveals
+      // h2.rv word reveals (handles arbitrary word counts)
       root.querySelectorAll<HTMLElement>("h2.rv").forEach((h) => {
         const words = h.querySelectorAll(".w");
+        if (!words.length) return;
         gsap.from(words, {
           yPercent: 115,
           rotate: 6,
@@ -315,9 +324,9 @@ export function HomePartB() {
       root.querySelectorAll<HTMLElement>(".col").forEach((c, i) => {
         gsap.fromTo(
           c,
-          { y: [60, -40, 90][i] },
+          { y: [60, -40, 90][i] ?? 0 },
           {
-            y: [-140, 120, -200][i],
+            y: [-140, 120, -200][i] ?? 0,
             ease: "none",
             scrollTrigger: {
               trigger: "#cols",
@@ -378,8 +387,41 @@ export function HomePartB() {
       ScrollTrigger.refresh();
     }, root);
 
-    return () => ctx.revert();
-  }, []);
+    let disposed = false;
+    let rafRefresh = 0;
+    const scheduleRefresh = () => {
+      if (disposed || rafRefresh) return;
+      rafRefresh = window.requestAnimationFrame(() => {
+        rafRefresh = 0;
+        if (!disposed) ScrollTrigger.refresh();
+      });
+    };
+
+    const imgCleanups: Array<() => void> = [];
+    root.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+      if (!img.complete) {
+        img.addEventListener("load", scheduleRefresh, { once: true });
+        img.addEventListener("error", scheduleRefresh, { once: true });
+        imgCleanups.push(() => {
+          img.removeEventListener("load", scheduleRefresh);
+          img.removeEventListener("error", scheduleRefresh);
+        });
+      }
+    });
+
+    document.fonts?.ready?.then(scheduleRefresh).catch(() => {});
+
+    return () => {
+      disposed = true;
+      if (rafRefresh) window.cancelAnimationFrame(rafRefresh);
+      imgCleanups.forEach((fn) => fn());
+      ctx.revert();
+    };
+  }, [previewPhotos.length, offer.enabled]);
+
+  const bookHeading = offer.enabled
+    ? "Ready for a tail-wagging first day?"
+    : "Ready for a tail-wagging day?";
 
   return (
     <div ref={rootRef}>
@@ -399,17 +441,28 @@ export function HomePartB() {
               every dog gets a safe place to play while their humans are away.
             </p>
             <div className="pair">
-              <PhotoFrame imgKey="dogs" height={260} />
-              <PhotoFrame imgKey="play" height={260} />
+              <PhotoFrame
+                src={IMG.dogs}
+                alt="Dogs playing together at Wag & Wander dog daycare in Austin, TX"
+                height={260}
+                objectPosition={POS.dogs}
+              />
+              <PhotoFrame
+                src={IMG.play}
+                alt="Bright indoor play area at Wag & Wander with a golden retriever"
+                height={260}
+                objectPosition={POS.play}
+              />
             </div>
           </div>
           <div className="steps">
             <i className="pg" aria-hidden="true" />
             <div className="step" data-n="1">
-              <h3>Free trial day</h3>
+              <h3>{offer.enabled ? "Free trial day" : "Trial assessment"}</h3>
               <p>
-                Your dog&apos;s first day of daycare is free, with a short trial
-                assessment to make sure they feel comfortable.
+                {offer.enabled
+                  ? "Your dog's first day of daycare is free, with a short trial assessment to make sure they feel comfortable."
+                  : "Every new dog starts with a short trial assessment to make sure they feel comfortable and ready to play."}
               </p>
             </div>
             <div className="step" data-n="2">
@@ -454,61 +507,24 @@ export function HomePartB() {
               <SplitWords text="Fresh, fluffy & feeling fabulous." />
             </h2>
             <ul className="gl">
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path pathLength={1} d="M4 12l5 5L20 6" />
-                </svg>
-                Bath
-              </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path pathLength={1} d="M4 12l5 5L20 6" />
-                </svg>
-                Haircut
-              </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path pathLength={1} d="M4 12l5 5L20 6" />
-                </svg>
-                Nail trim
-              </li>
-              <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path pathLength={1} d="M4 12l5 5L20 6" />
-                </svg>
-                Ear cleaning
-              </li>
+              {groomingChecklist.map((item) => (
+                <li key={item}>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path pathLength={1} d="M4 12l5 5L20 6" />
+                  </svg>
+                  {item}
+                </li>
+              ))}
             </ul>
             <div className="from">
-              <small>from</small>$65
+              <small>from</small>${groomingPrice}
             </div>
             <p style={{ margin: "1em 0 1.6em", maxWidth: "34ch", opacity: 0.85 }}>
               Your dog leaves clean and happy.
@@ -521,7 +537,7 @@ export function HomePartB() {
             <div className="ba" id="ba" ref={baRef}>
               <img
                 src={IMG.after}
-                alt={ALT.after}
+                alt="Rocky after grooming: neatly trimmed and fluffy"
                 loading="lazy"
                 decoding="async"
                 style={{ objectPosition: POS.after }}
@@ -529,7 +545,7 @@ export function HomePartB() {
               <img
                 className="bf"
                 src={IMG.before}
-                alt={ALT.before}
+                alt="Rocky before grooming: a shaggy, overgrown coat"
                 loading="lazy"
                 decoding="async"
                 style={{ objectPosition: POS.before }}
@@ -564,8 +580,18 @@ export function HomePartB() {
               />
             </div>
             <div className="gt">
-              <PhotoFrame imgKey="bella" height={200} />
-              <PhotoFrame imgKey="luna" height={200} />
+              <PhotoFrame
+                src={IMG.bella}
+                alt="Bella the French Bulldog after grooming"
+                height={200}
+                objectPosition={POS.bella}
+              />
+              <PhotoFrame
+                src={IMG.luna}
+                alt="Luna getting a bubble bath at the grooming salon"
+                height={200}
+                objectPosition={POS.luna}
+              />
             </div>
           </div>
         </div>
@@ -615,19 +641,17 @@ export function HomePartB() {
             </p>
           </div>
           <div className="cols" id="cols">
-            {COL_IDX.map((col, cIdx) => (
+            {columns.map((col, cIdx) => (
               <div className="col" key={cIdx}>
-                {col.map((galIdx) => {
-                  const [imgKey, height, caption] = GAL[galIdx];
-                  return (
-                    <PhotoFrame
-                      key={imgKey}
-                      imgKey={imgKey}
-                      height={height}
-                      caption={caption}
-                    />
-                  );
-                })}
+                {col.map(({ photo, height }, pIdx) => (
+                  <PhotoFrame
+                    key={photo.id || `${photo.imageUrl}-${pIdx}`}
+                    src={photo.imageUrl}
+                    alt={photo.alt}
+                    height={height}
+                    caption={photo.caption}
+                  />
+                ))}
               </div>
             ))}
           </div>
@@ -694,17 +718,24 @@ export function HomePartB() {
           <h2
             className="disp rv"
             id="bk-h"
-            aria-label="Ready for a tail-wagging first day?"
+            aria-label={bookHeading}
           >
-            <SplitWords text="Ready for a tail-wagging first day?" />
+            <SplitWords text={bookHeading} />
           </h2>
           <p className="t">
-            Your dog&apos;s first day of daycare is free. Tell us about your pup
-            and pick a date, and we&apos;ll take it from there.
+            {offer.enabled
+              ? "Your dog\u2019s first day of daycare is free. Tell us about your pup and pick a date, and we\u2019ll take it from there."
+              : "Tell us about your pup and pick a date, and we\u2019ll take it from there."}
           </p>
           <div className="cta">
-            <Link className="btn lt" href="/booking" data-cf="">
-              Book your dog&apos;s first day free{" "}
+            <Link
+              className="btn lt"
+              href={offer.enabled ? safeHref(offer.ctaHref, "/booking") : "/booking"}
+              data-cf=""
+            >
+              {offer.enabled
+                ? "Book your dog\u2019s first day free "
+                : "Book a visit "}
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -719,15 +750,16 @@ export function HomePartB() {
             <a
               className="btn ghost"
               style={{ color: "var(--cream)", borderColor: "var(--cream)" }}
-              href="tel:+15125550147"
+              href={toTelHref(contact.phone)}
             >
-              Call (512) 555-0147
+              Call {contact.phone}
             </a>
           </div>
           <div className="hrs">
-            <span>Mon–Sat · 7 AM–7 PM</span>
-            <span>Sunday closed</span>
-            <span>1234 South Congress Ave, Austin, TX 78704</span>
+            {hoursLines.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+            <span>{contact.address}</span>
           </div>
           <img
             className="peek"

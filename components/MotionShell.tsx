@@ -228,6 +228,32 @@ export function MotionShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Global ScrollTrigger.refresh() + Lenis resize once fonts and page images finish loading
+  useEffect(() => {
+    let disposed = false;
+    let rafId = 0;
+    const refreshLayout = () => {
+      if (disposed || rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (disposed) return;
+        lenisRef.current?.resize();
+        ScrollTrigger.refresh();
+      });
+    };
+
+    window.addEventListener("load", refreshLayout);
+    window.addEventListener("ww:loaded", refreshLayout);
+    document.fonts?.ready?.then(refreshLayout).catch(() => {});
+
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("load", refreshLayout);
+      window.removeEventListener("ww:loaded", refreshLayout);
+    };
+  }, []);
+
   // Fine-pointer custom cursor
   useEffect(() => {
     const fine = window.matchMedia(
@@ -434,21 +460,26 @@ export function MotionShell({ children }: { children: ReactNode }) {
 
   // Post-navigation scroll reset, ScrollTrigger refresh, and .wipe reveal
   useEffect(() => {
+    const scrollToHash = (targetHash: string) => {
+      if (!targetHash) return;
+      const id = decodeURIComponent(targetHash.slice(1));
+      const el = document.getElementById(id);
+      if (!el) return;
+      ScrollTrigger.refresh();
+      lenisRef.current?.resize();
+      if (lenisRef.current) {
+        lenisRef.current.scrollTo(el, { offset: -10, immediate: true });
+      } else {
+        el.scrollIntoView();
+      }
+    };
+
     if (!mountedRef.current) {
       mountedRef.current = true;
       if (window.location.hash) {
-        const id = decodeURIComponent(window.location.hash.slice(1));
+        const initialHash = window.location.hash;
         window.requestAnimationFrame(() => {
-          const el = document.getElementById(id);
-          if (el) {
-            if (lenisRef.current) {
-              lenisRef.current.scrollTo(el, { offset: -10, immediate: true });
-            } else {
-              el.scrollIntoView();
-            }
-          }
-          ScrollTrigger.refresh();
-          lenisRef.current?.resize();
+          scrollToHash(initialHash);
         });
       }
       return;
@@ -460,26 +491,26 @@ export function MotionShell({ children }: { children: ReactNode }) {
     const hash = pendingHashRef.current || window.location.hash;
     pendingHashRef.current = null;
 
+    lenisRef.current?.resize();
     if (lenisRef.current) {
       lenisRef.current.scrollTo(0, { immediate: true });
     } else {
       window.scrollTo(0, 0);
     }
 
+    let timerId = 0;
     const rafId = window.requestAnimationFrame(() => {
-      if (hash) {
-        const id = decodeURIComponent(hash.slice(1));
-        const el = document.getElementById(id);
-        if (el) {
-          if (lenisRef.current) {
-            lenisRef.current.scrollTo(el, { offset: -10, immediate: true });
-          } else {
-            el.scrollIntoView();
-          }
-        }
-      }
       ScrollTrigger.refresh();
       lenisRef.current?.resize();
+      if (hash) {
+        scrollToHash(hash);
+        // Re-align once fonts/layout settle if user hasn't scrolled
+        timerId = window.setTimeout(() => {
+          if (window.location.hash === hash) {
+            scrollToHash(hash);
+          }
+        }, 120);
+      }
     });
 
     const wp = wipeRef.current;
@@ -507,6 +538,7 @@ export function MotionShell({ children }: { children: ReactNode }) {
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      if (timerId) window.clearTimeout(timerId);
     };
   }, [pathname, closeMenu, closeCart]);
 
