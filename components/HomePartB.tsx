@@ -10,6 +10,7 @@ import {
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
+  isFreeDayOffer,
   safeHref,
   splitHoursLines,
   toTelHref,
@@ -31,7 +32,7 @@ const URL_TO_POS: Record<string, string> = Object.fromEntries(
   (Object.keys(IMG) as ImgKey[]).map((k) => [IMG[k], POS[k]])
 );
 
-// Deterministic bubbles matching reference distribution (10px..64px across #grooming)
+// Deterministic soap bubbles distributed across #grooming
 const BUBBLES = [
   { s: 24, l: 8, t: 18 },
   { s: 46, l: 19, t: 74 },
@@ -321,22 +322,74 @@ export function HomePartB({
           scrub: true,
         },
       });
-      root.querySelectorAll<HTMLElement>(".col").forEach((c, i) => {
-        gsap.fromTo(
-          c,
-          { y: [60, -40, 90][i] ?? 0 },
-          {
-            y: [-140, 120, -200][i] ?? 0,
-            ease: "none",
+      const mm = gsap.matchMedia();
+      mm.add("(min-width: 901px)", () => {
+        root.querySelectorAll<HTMLElement>(".col").forEach((c, i) => {
+          gsap.fromTo(
+            c,
+            { y: [60, -40, 90][i] ?? 0 },
+            {
+              y: [-140, 120, -200][i] ?? 0,
+              ease: "none",
+              scrollTrigger: {
+                trigger: "#cols",
+                start: "top bottom",
+                end: "bottom top",
+                scrub: true,
+              },
+            }
+          );
+        });
+        root.querySelectorAll<HTMLElement>(".rev").forEach((r, i) => {
+          gsap.from(r, {
+            x: [-260, 0, 260][i],
+            y: [40, 140, 40][i],
+            rotate: [-10, 0, 10][i],
+            opacity: 0,
+            ease: "power3.out",
             scrollTrigger: {
-              trigger: "#cols",
-              start: "top bottom",
-              end: "bottom top",
-              scrub: true,
+              trigger: ".rg",
+              start: "top 90%",
+              end: "top 40%",
+              scrub: 0.8,
             },
-          }
-        );
+          });
+        });
       });
+
+      mm.add("(max-width: 900px)", () => {
+        root.querySelectorAll<HTMLElement>(".col").forEach((c, i) => {
+          if (i < 2) {
+            gsap.fromTo(
+              c,
+              { y: i === 0 ? 24 : -24 },
+              {
+                y: i === 0 ? -36 : 36,
+                ease: "none",
+                scrollTrigger: {
+                  trigger: "#cols",
+                  start: "top bottom",
+                  end: "bottom top",
+                  scrub: true,
+                },
+              }
+            );
+          }
+        });
+        root.querySelectorAll<HTMLElement>(".rev").forEach((r) => {
+          gsap.from(r, {
+            y: 44,
+            opacity: 0,
+            duration: 0.7,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: r,
+              start: "top 92%",
+            },
+          });
+        });
+      });
+
       root.querySelectorAll<HTMLElement>(".col .fr").forEach((f, i) => {
         gsap.from(f, {
           scale: 0.82,
@@ -345,23 +398,6 @@ export function HomePartB({
           duration: 0.9,
           ease: "power3.out",
           scrollTrigger: { trigger: f, start: "top 94%" },
-        });
-      });
-
-      // #reviews fanned card scrub
-      root.querySelectorAll<HTMLElement>(".rev").forEach((r, i) => {
-        gsap.from(r, {
-          x: [-260, 0, 260][i],
-          y: [40, 140, 40][i],
-          rotate: [-10, 0, 10][i],
-          opacity: 0,
-          ease: "power3.out",
-          scrollTrigger: {
-            trigger: ".rg",
-            start: "top 90%",
-            end: "top 40%",
-            scrub: 0.8,
-          },
         });
       });
 
@@ -419,7 +455,8 @@ export function HomePartB({
     };
   }, [previewPhotos.length, offer.enabled]);
 
-  const bookHeading = offer.enabled
+  const freeDayOffer = offer.enabled && isFreeDayOffer(offer);
+  const bookHeading = freeDayOffer
     ? "Ready for a tail-wagging first day?"
     : "Ready for a tail-wagging day?";
 
@@ -458,9 +495,15 @@ export function HomePartB({
           <div className="steps">
             <i className="pg" aria-hidden="true" />
             <div className="step" data-n="1">
-              <h3>{offer.enabled ? "Free trial day" : "Trial assessment"}</h3>
+              <h3>
+                {freeDayOffer
+                  ? "Free trial day"
+                  : offer.enabled && offer.pill
+                    ? offer.pill
+                    : "Trial assessment"}
+              </h3>
               <p>
-                {offer.enabled
+                {freeDayOffer
                   ? "Your dog's first day of daycare is free, with a short trial assessment to make sure they feel comfortable."
                   : "Every new dog starts with a short trial assessment to make sure they feel comfortable and ready to play."}
               </p>
@@ -723,9 +766,11 @@ export function HomePartB({
             <SplitWords text={bookHeading} />
           </h2>
           <p className="t">
-            {offer.enabled
+            {freeDayOffer
               ? "Your dog\u2019s first day of daycare is free. Tell us about your pup and pick a date, and we\u2019ll take it from there."
-              : "Tell us about your pup and pick a date, and we\u2019ll take it from there."}
+              : offer.enabled && offer.pill
+                ? `${offer.pill}. Tell us about your pup and pick a date, and we\u2019ll take it from there.`
+                : "Tell us about your pup and pick a date, and we\u2019ll take it from there."}
           </p>
           <div className="cta">
             <Link
@@ -733,9 +778,11 @@ export function HomePartB({
               href={offer.enabled ? safeHref(offer.ctaHref, "/booking") : "/booking"}
               data-cf=""
             >
-              {offer.enabled
+              {freeDayOffer
                 ? "Book your dog\u2019s first day free "
-                : "Book a visit "}
+                : offer.enabled
+                  ? `${offer.ctaLabel || "Book a visit"} `
+                  : "Book a visit "}
               <svg
                 viewBox="0 0 24 24"
                 fill="none"

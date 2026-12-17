@@ -1,5 +1,8 @@
 {
   "name": "Wag & Wander",
   "description": "Dog daycare, overnight boarding, grooming and boutique in Austin, TX.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

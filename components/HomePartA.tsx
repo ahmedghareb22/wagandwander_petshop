@@ -12,6 +12,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
   DEFAULT_SERVICES,
   extractCityState,
+  isFreeDayOffer,
   safeHref,
 } from "@/lib/defaults";
 import type { ServiceItem, SiteSettings } from "@/lib/types";
@@ -652,7 +653,9 @@ export function HomePartA({
               data-cf=""
             >
               {offer.enabled
-                ? "Book your dog\u2019s first day free "
+                ? isFreeDayOffer(offer)
+                  ? "Book your dog\u2019s first day free "
+                  : `${offer.ctaLabel || "Book a visit"} `
                 : "Book a visit "}
               <svg
                 viewBox="0 0 24 24"

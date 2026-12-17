@@ -1,5 +1,6 @@
 import { getSiteSettings } from "@/lib/content";
 import {
+  extractCityState,
   splitAddressLines,
   splitHoursLines,
   toTelHref,
@@ -10,6 +11,7 @@ export async function Footer() {
   const { contact } = settings;
   const [addrLine1, addrLine2] = splitAddressLines(contact.address);
   const hoursLines = splitHoursLines(contact.hours);
+  const cityState = extractCityState(contact.address);
   const year = new Date().getFullYear();
 
   return (
@@ -23,7 +25,7 @@ export async function Footer() {
               style={{ filter: "brightness(0) invert(1)" }}
             />
             <p style={{ maxWidth: "28ch", opacity: 0.85 }}>
-              Dog daycare, grooming and a boutique in Austin, Texas.
+              Dog daycare, grooming and a boutique in {cityState}.
             </p>
           </div>
           <div>
@@ -54,7 +56,7 @@ export async function Footer() {
           <span id="yr" suppressHydrationWarning>
             {year}
           </span>{" "}
-          Wag &amp; Wander · Dog daycare in Austin, TX
+          Wag &amp; Wander · Dog daycare in {cityState}
         </div>
       </div>
     </footer>

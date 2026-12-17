@@ -42,10 +42,22 @@ export async function generateMetadata(): Promise<Metadata> {
   const bdPrice = boarding?.price ?? 55;
   const grPrice = grooming?.price ?? 65;
 
-  const freeDesc = settings.offer.enabled ? " Your dog's first day is free." : "";
-  const freeOg = settings.offer.enabled
+  const freeDayOffer =
+    settings.offer.enabled &&
+    /\bfirst\s+day\b.*\bfree\b|\bfirst\s+day\s+is\s+on\s+us\b/i.test(
+      `${settings.offer.pill} ${settings.offer.heading} ${settings.offer.badge}`
+    );
+  const customOfferSuffix =
+    settings.offer.enabled && !freeDayOffer && settings.offer.pill
+      ? ` ${settings.offer.pill}.`
+      : "";
+
+  const freeDesc = freeDayOffer
+    ? " Your dog's first day is free."
+    : customOfferSuffix;
+  const freeOg = freeDayOffer
     ? " Book your dog's first day free."
-    : "";
+    : customOfferSuffix;
 
   return {
     title: `Dog Daycare in ${cityState} | Wag & Wander — Daycare, Grooming & Boutique`,

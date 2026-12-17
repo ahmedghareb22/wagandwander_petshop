@@ -1,5 +1,6 @@
 import type {
   GalleryPhoto,
+  OfferSettings,
   ProductCategoryMeta,
   ProductItem,
   ServiceItem,
@@ -377,4 +378,13 @@ export function formatHoursSentence(hours: string): string {
   return hours
     .replace(/Mon–Sat/g, "Monday to Saturday")
     .replace(/(\d+)\s*AM\s*[–-]\s*(\d+)\s*PM/g, "$1 AM to $2 PM");
+}
+
+export function isFreeDayOffer(
+  offer: Pick<OfferSettings, "pill" | "heading" | "badge" | "ctaLabel">
+): boolean {
+  const combined = `${offer.pill} ${offer.heading} ${offer.badge} ${offer.ctaLabel}`;
+  return /\bfirst\s+day\b.*\bfree\b|\bfree\b.*\bfirst\s+day\b|\bfirst\s+day\s+is\s+on\s+us\b/i.test(
+    combined
+  );
 }

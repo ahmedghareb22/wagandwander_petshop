@@ -103,7 +103,15 @@ export function MotionShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ldr = document.getElementById("loader");
-    if (!ldr || ldr.classList.contains("out")) {
+    if (
+      !ldr ||
+      ldr.classList.contains("out") ||
+      window.location.pathname.startsWith("/admin")
+    ) {
+      if (ldr) {
+        ldr.classList.add("out");
+        ldr.style.display = "none";
+      }
       document.documentElement.classList.remove("ld");
       return;
     }

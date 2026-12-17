@@ -14,6 +14,7 @@ import {
   DEFAULT_SERVICES,
   DEFAULT_SITE_SETTINGS,
   formatHoursSentence,
+  isFreeDayOffer,
   splitHoursLines,
 } from "@/lib/defaults";
 import type { ServiceItem, SiteSettings } from "@/lib/types";
@@ -353,7 +354,11 @@ export function BookingWizard({
             </h1>
             <p>
               {offer.enabled
-                ? "Tell us about your dog and pick a date. Your dog\u2019s first day of daycare is free, with a short trial assessment."
+                ? isFreeDayOffer(offer)
+                  ? "Tell us about your dog and pick a date. Your dog\u2019s first day of daycare is free, with a short trial assessment."
+                  : `Tell us about your dog and pick a date. ${
+                      offer.pill ? `Current offer: ${offer.pill}.` : ""
+                    }`
                 : "Tell us about your dog and pick a date for daycare, boarding, or grooming."}
             </p>
             <ul className="perks">
@@ -369,7 +374,9 @@ export function BookingWizard({
                   >
                     <path d="M4 12l5 5L20 6" />
                   </svg>
-                  First day of daycare is free
+                  {isFreeDayOffer(offer)
+                    ? "First day of daycare is free"
+                    : offer.pill || offer.heading}
                 </li>
               ) : null}
               <li>
@@ -573,7 +580,7 @@ export function BookingWizard({
                       <span>
                         <b>{daycareSvc.name}</b>
                         <small>
-                          {offer.enabled
+                          {offer.enabled && isFreeDayOffer(offer)
                             ? "First day free · supervised play, rest & cuddles"
                             : "Supervised play, rest & cuddles"}
                         </small>
@@ -782,7 +789,9 @@ export function BookingWizard({
               <p id="d-p">
                 {svcInfo && date
                   ? `We have ${dog.trim()} down for ${svcInfo[0].toLowerCase()} on ${formattedDate}.${
-                      service === "daycare" && offer.enabled
+                      service === "daycare" &&
+                      offer.enabled &&
+                      isFreeDayOffer(offer)
                         ? " Your dog's first day is free, with a short trial assessment."
                         : ""
                     }`

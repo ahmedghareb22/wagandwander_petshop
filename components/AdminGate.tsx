@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   getSupabaseBrowserClient,
@@ -9,13 +10,19 @@ import {
   seedIfEmpty,
   type SeedResult,
 } from "@/lib/supabase";
+import { OfferSiteTab } from "./admin/OfferSiteTab";
+import { ServicesTab } from "./admin/ServicesTab";
+import { ProductsTab } from "./admin/ProductsTab";
+import { GalleryTab } from "./admin/GalleryTab";
 
-interface TableCounts {
-  site_settings: number;
-  services: number;
-  products: number;
-  gallery: number;
-}
+type AdminTab = "offer" | "services" | "products" | "gallery";
+
+const TABS: Array<{ key: AdminTab; label: string }> = [
+  { key: "offer", label: "Offer & site" },
+  { key: "services", label: "Services & prices" },
+  { key: "products", label: "Products" },
+  { key: "gallery", label: "Gallery" },
+];
 
 export function AdminGate() {
   const configured = isSupabaseConfigured();
@@ -26,29 +33,13 @@ export function AdminGate() {
   const [authError, setAuthError] = useState("");
   const [signingIn, setSigningIn] = useState(false);
 
-  const [counts, setCounts] = useState<TableCounts | null>(null);
+  const [tab, setTab] = useState<AdminTab>("offer");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const [confirmSeed, setConfirmSeed] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState("");
   const [seedError, setSeedError] = useState("");
-
-  const refreshCounts = useCallback(async () => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-
-    const [sRes, svRes, pRes, gRes] = await Promise.all([
-      supabase.from("site_settings").select("id", { count: "exact", head: true }),
-      supabase.from("services").select("id", { count: "exact", head: true }),
-      supabase.from("products").select("id", { count: "exact", head: true }),
-      supabase.from("gallery").select("id", { count: "exact", head: true }),
-    ]);
-
-    setCounts({
-      site_settings: sRes.count || 0,
-      services: svRes.count || 0,
-      products: pRes.count || 0,
-      gallery: gRes.count || 0,
-    });
-  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -58,20 +49,17 @@ export function AdminGate() {
       .getSession()
       .then(({ data }) => {
         setSession(data.session ?? null);
-        if (data.session) void refreshCounts();
       })
       .finally(() => setLoading(false));
 
     const { data: listener } = supabase.auth.onAuthStateChange(
       (_event, nextSession) => {
         setSession(nextSession);
-        if (nextSession) void refreshCounts();
-        else setCounts(null);
       }
     );
 
     return () => listener.subscription.unsubscribe();
-  }, [refreshCounts]);
+  }, []);
 
   const handleSignIn = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -99,11 +87,12 @@ export function AdminGate() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     await supabase.auth.signOut();
+    setConfirmSeed(false);
     setSeedMessage("");
     setSeedError("");
   };
 
-  const handleSeed = async () => {
+  const handleSeedDefaults = async () => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
     setSeeding(true);
@@ -111,20 +100,21 @@ export function AdminGate() {
     setSeedError("");
     try {
       const res: SeedResult = await seedIfEmpty(supabase);
-      await refreshCounts();
       const parts: string[] = [];
-      if (res.siteSettingsSeeded) parts.push("site_settings (1)");
+      if (res.siteSettingsSeeded) parts.push("site settings (1)");
       if (res.servicesSeeded) parts.push(`services (${res.servicesSeeded})`);
       if (res.productsSeeded) parts.push(`products (${res.productsSeeded})`);
       if (res.gallerySeeded) parts.push(`gallery (${res.gallerySeeded})`);
       setSeedMessage(
         parts.length > 0
-          ? `Seeded: ${parts.join(", ")}.`
-          : "All tables already contain data — nothing inserted."
+          ? `Loaded defaults: ${parts.join(", ")}.`
+          : "All tables already have rows — nothing inserted."
       );
+      setConfirmSeed(false);
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setSeedError(
-        err instanceof Error ? err.message : "Failed to seed defaults."
+        err instanceof Error ? err.message : "Failed to load defaults."
       );
     } finally {
       setSeeding(false);
@@ -181,7 +171,7 @@ export function AdminGate() {
             />
           </label>
           {authError ? (
-            <p style={{ color: "#b82d14", marginBottom: "12px" }}>
+            <p className="adm-status err" style={{ marginBottom: "12px" }}>
               {authError}
             </p>
           ) : null}
@@ -199,9 +189,9 @@ export function AdminGate() {
   if (!allowed) {
     return (
       <div className="box" style={{ maxWidth: "520px" }}>
-        <h2>Access restricted</h2>
+        <h2>Not allowed</h2>
         <p style={{ marginBottom: "1em" }}>
-          Signed in as <b>{userEmail}</b>, which is not in{" "}
+          Signed in as <b>{userEmail}</b>, which is not listed in{" "}
           <code>NEXT_PUBLIC_ADMIN_EMAILS</code>.
         </p>
         <button className="btn ghost sm" type="button" onClick={handleSignOut}>
@@ -211,60 +201,104 @@ export function AdminGate() {
     );
   }
 
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return null;
+
   return (
-    <div className="box" style={{ maxWidth: "620px" }}>
-      <h2>Content layer</h2>
-      <p style={{ marginBottom: "1em" }}>
-        Signed in as <b>{userEmail}</b>
-      </p>
+    <div className="adm">
+      <div className="adm-bar">
+        <div className="adm-meta">
+          <span>
+            Signed in as <b>{userEmail}</b>
+          </span>
+          <span className="adm-note">
+            Public pages update within about a minute after saving.
+          </span>
+        </div>
 
-      {counts ? (
-        <ul
-          style={{
-            listStyle: "none",
-            padding: 0,
-            margin: "0 0 1.4em",
-            display: "grid",
-            gap: "6px",
-          }}
-        >
-          <li>
-            <b>site_settings:</b> {counts.site_settings} row
-          </li>
-          <li>
-            <b>services:</b> {counts.services} rows
-          </li>
-          <li>
-            <b>products:</b> {counts.products} rows
-          </li>
-          <li>
-            <b>gallery:</b> {counts.gallery} rows
-          </li>
-        </ul>
-      ) : null}
-
-      {seedMessage ? (
-        <p style={{ color: "#034d54", fontWeight: 500, marginBottom: "1em" }}>
-          {seedMessage}
-        </p>
-      ) : null}
-      {seedError ? (
-        <p style={{ color: "#b82d14", marginBottom: "1em" }}>{seedError}</p>
-      ) : null}
-
-      <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-        <button
-          className="btn"
-          type="button"
-          onClick={handleSeed}
-          disabled={seeding}
-        >
-          {seeding ? "Seeding…" : "Seed defaults if empty"}
-        </button>
-        <button className="btn ghost sm" type="button" onClick={handleSignOut}>
-          Sign out
-        </button>
+        <div className="adm-actions">
+          <button
+            type="button"
+            className="btn ghost sm"
+            onClick={() => {
+              setConfirmSeed(true);
+              setSeedMessage("");
+              setSeedError("");
+            }}
+            disabled={seeding}
+          >
+            Load defaults
+          </button>
+          <Link href="/" className="btn sm">
+            View site
+          </Link>
+          <button
+            type="button"
+            className="adm-mini"
+            onClick={() => void handleSignOut()}
+          >
+            Sign out
+          </button>
+        </div>
       </div>
+
+      {confirmSeed ? (
+        <div className="adm-confirm" role="alert">
+          <span>
+            Insert default settings, services, products, and gallery rows into
+            any empty tables? Existing rows will not be overwritten.
+          </span>
+          <div className="adm-confirm-btns">
+            <button
+              type="button"
+              className="adm-mini"
+              disabled={seeding}
+              onClick={() => setConfirmSeed(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="adm-mini primary"
+              disabled={seeding}
+              onClick={() => void handleSeedDefaults()}
+            >
+              {seeding ? "Loading defaults…" : "Confirm load defaults"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {seedMessage ? <p className="adm-status ok">{seedMessage}</p> : null}
+      {seedError ? <p className="adm-status err">{seedError}</p> : null}
+
+      <div className="adm-tabs" role="tablist" aria-label="Admin sections">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.key}
+            className={`adm-tab${tab === item.key ? " on" : ""}`}
+            onClick={() => setTab(item.key)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "offer" ? (
+        <OfferSiteTab supabase={supabase} reloadKey={reloadKey} />
+      ) : null}
+      {tab === "services" ? (
+        <ServicesTab supabase={supabase} reloadKey={reloadKey} />
+      ) : null}
+      {tab === "products" ? (
+        <ProductsTab supabase={supabase} reloadKey={reloadKey} />
+      ) : null}
+      {tab === "gallery" ? (
+        <GalleryTab supabase={supabase} reloadKey={reloadKey} />
+      ) : null}
     </div>
   );
 }

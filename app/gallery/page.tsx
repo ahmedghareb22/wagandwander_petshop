@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { PageEntrance } from "@/components/PageEntrance";
 import { getGallery, getSiteSettings } from "@/lib/content";
+import { isFreeDayOffer } from "@/lib/defaults";
 import { IMG, POS, type ImgKey } from "@/lib/media";
 
 export const revalidate = 60;
@@ -65,7 +66,9 @@ export default async function GalleryPage() {
             <div>
               <Link className="btn" href="/booking">
                 {settings.offer.enabled
-                  ? "Book your dog\u2019s first day free"
+                  ? isFreeDayOffer(settings.offer)
+                    ? "Book your dog\u2019s first day free"
+                    : settings.offer.ctaLabel || "Book a visit"
                   : "Book a visit"}
               </Link>
             </div>

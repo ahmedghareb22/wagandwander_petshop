@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { ContactForm } from "@/components/ContactForm";
 import { PageEntrance } from "@/components/PageEntrance";
 import { getServices, getSiteSettings } from "@/lib/content";
-import { formatHoursSentence, toTelHref } from "@/lib/defaults";
+import {
+  formatHoursSentence,
+  isFreeDayOffer,
+  toTelHref,
+} from "@/lib/defaults";
 
 export const revalidate = 60;
 
@@ -35,14 +39,25 @@ export default async function ContactPage() {
     contact.address
   )}`;
 
+  const freeDayOffer = offer.enabled && isFreeDayOffer(offer);
   const faqItems: FaqItem[] = [
     ...(offer.enabled
       ? [
-          {
-            question: "Is my dog’s first day really free?",
-            answer:
-              "Yes. The first day of daycare is free and includes a short trial assessment so your dog feels comfortable.",
-          },
+          freeDayOffer
+            ? {
+                question: "Is my dog’s first day really free?",
+                answer:
+                  "Yes. The first day of daycare is free and includes a short trial assessment so your dog feels comfortable.",
+              }
+            : {
+                question: offer.pill
+                  ? `How does the “${offer.pill}” offer work?`
+                  : "Do you have a welcome offer?",
+                answer:
+                  offer.body ||
+                  offer.heading ||
+                  "Ask our team when booking your visit.",
+              },
         ]
       : []),
     {

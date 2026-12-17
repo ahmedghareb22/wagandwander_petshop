@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageEntrance } from "@/components/PageEntrance";
 import { getServices, getSiteSettings } from "@/lib/content";
-import { splitHoursLines } from "@/lib/defaults";
+import { isFreeDayOffer, splitHoursLines } from "@/lib/defaults";
 
 export const revalidate = 60;
 
@@ -36,7 +36,8 @@ export default async function ServicesPage() {
     getSiteSettings(),
     getServices(),
   ]);
-  const offerEnabled = settings.offer.enabled;
+  const showFreeDayItem =
+    settings.offer.enabled && isFreeDayOffer(settings.offer);
   const hoursLines = splitHoursLines(settings.contact.hours);
 
   return (
@@ -54,7 +55,7 @@ export default async function ServicesPage() {
               {services.map((svc, idx) => {
                 const cta = getServiceCta(svc.name, idx);
                 const isFrom = /^from\b/i.test(svc.unit.trim());
-                const visibleItems = offerEnabled
+                const visibleItems = showFreeDayItem
                   ? svc.items
                   : svc.items.filter((item) => !/first day free/i.test(item));
 
